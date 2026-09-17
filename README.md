@@ -12,3 +12,15 @@ Research question: Given a neural network with an exit protocol, to what extent 
 Start with MNIST 0 versus 1 as a learning exercise; research targets are CIFAR-10 and CIFAR-100. Evaluate compute savings above a stipulated, revisitable minimum accuracy, confidence across exits, and confusion matrices as noise increases.
 
 The `.gitkeep` files preserve empty directories in Git. Repository links use relative paths for access across machines. Dataset downloads and machine-specific paths will be decided later.
+
+Desired utility functions: 
+
+Add noise based on specified percentages for - 
+salt and pepper
+uniform noise
+distortion
+gaussian
+bending noise
+fixed pattern noise
+periodic noise
+... 
