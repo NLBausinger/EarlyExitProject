@@ -1,0 +1,167 @@
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+
+class ExitHead(nn.Module):
+    def __init__(self, channels, num_classes):
+        super().__init__()
+        self.pool = nn.AdaptiveAvgPool2d(1)
+        self.classifier = nn.Linear(channels, num_classes)
+
+    def forward(self, features):
+        return self.classifier(self.pool(features).flatten(1))
+
+
+class Shortcut(nn.Module):
+    """CIFAR ResNet option A: subsample and zero-pad channels."""
+
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.stride = stride
+        self.extra_channels = out_channels - in_channels
+
+    def forward(self, x):
+        x = x[:, :, ::self.stride, ::self.stride]
+        left = self.extra_channels // 2
+        right = self.extra_channels - left
+        return F.pad(x, (0, 0, 0, 0, left, right))
+
+
+class ResidualBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, stride=1):
+        super().__init__()
+        self.conv1 = nn.Conv2d(
+            in_channels, out_channels, 3,
+            stride=stride, padding=1, bias=False
+        )
+        self.bn1 = nn.BatchNorm2d(out_channels)
+        self.conv2 = nn.Conv2d(
+            out_channels, out_channels, 3, padding=1, bias=False
+        )
+        self.bn2 = nn.BatchNorm2d(out_channels)
+
+        self.shortcut = (
+            nn.Identity()
+            if stride == 1 and in_channels == out_channels
+            else Shortcut(in_channels, out_channels, stride)
+        )
+
+    def forward(self, x):
+        first = F.relu(self.bn1(self.conv1(x)))
+        second = self.bn2(self.conv2(first))
+        output = F.relu(second + self.shortcut(x))
+        return output, (first, second, output)
+
+
+class ResNet56(nn.Module):
+    def __init__(self, num_classes, pooling_mode="AVERAGE"):
+        super().__init__()
+
+        if pooling_mode != "AVERAGE":
+            raise NotImplementedError(
+                f"Pooling mode {pooling_mode!r} is not implemented yet."
+            )
+        if num_classes not in (10, 100):
+            raise ValueError("Expected 10 or 100 classes.")
+
+        self.stem = nn.Sequential(
+            nn.Conv2d(3, 16, 3, stride=1, padding=1, bias=False),
+            nn.BatchNorm2d(16),
+            nn.ReLU(),
+        )
+        self.blocks = nn.ModuleList()
+        self.exit_heads = nn.ModuleDict({
+            "stem": ExitHead(16, num_classes)
+        })
+        self.exit_ids = ["stem"]
+
+        in_channels = 16
+        for stage, out_channels in enumerate((16, 32, 64), start=1):
+            for block in range(1, 10):
+                stride = 2 if stage > 1 and block == 1 else 1
+                self.blocks.append(
+                    ResidualBlock(in_channels, out_channels, stride)
+                )
+                for location in ("first", "second", "output"):
+                    exit_id = f"stage{stage}_block{block}_{location}"
+                    self.exit_ids.append(exit_id)
+                    self.exit_heads[exit_id] = ExitHead(
+                        out_channels, num_classes
+                    )
+                in_channels = out_channels
+
+        self.final_head = ExitHead(64, num_classes)
+        self._initialize()
+
+    def _initialize(self):
+        for module in self.modules():
+            if isinstance(module, nn.Conv2d):
+                nn.init.kaiming_normal_(
+                    module.weight, mode="fan_out", nonlinearity="relu"
+                )
+            elif isinstance(module, nn.BatchNorm2d):
+                nn.init.ones_(module.weight)
+                nn.init.zeros_(module.bias)
+
+    def forward(self, x, return_exits=False):
+        x = self.stem(x)
+        exits = {}
+        if return_exits:
+            exits["stem"] = self.exit_heads["stem"](x)
+
+        for index, block in enumerate(self.blocks):
+            x, features = block(x)
+            if return_exits:
+                stage = index // 9 + 1
+                block_number = index % 9 + 1
+                for location, feature in zip(
+                    ("first", "second", "output"), features
+                ):
+                    exit_id = (
+                        f"stage{stage}_block{block_number}_{location}"
+                    )
+                    exits[exit_id] = self.exit_heads[exit_id](feature)
+
+        final = self.final_head(x)
+        return (final, exits) if return_exits else final
+
+    def train_backbone(self):
+        """Enable backbone/final-head training; freeze intermediate heads."""
+        self.requires_grad_(True)
+        self.exit_heads.requires_grad_(False)
+        self.train()
+        self.exit_heads.eval()
+
+    def train_exit_heads(self):
+        """Freeze backbone and its BN statistics; train intermediate heads."""
+        self.requires_grad_(False)
+        self.eval()
+        self.exit_heads.requires_grad_(True)
+        self.exit_heads.train()
+
+
+if __name__ == "__main__":
+    # Structural smoke check; this does not train the models.
+    torch.manual_seed(42)
+    for classes in (10, 100):
+        model = ResNet56(classes).eval()
+        with torch.no_grad():
+            final, exits = model(
+                torch.randn(2, 3, 32, 32), return_exits=True
+            )
+        assert final.shape == (2, classes)
+        assert len(exits) == 82
+        assert all(v.shape == (2, classes) for v in exits.values())
+
+        model.train_exit_heads()
+        assert all(
+            not module.training
+            for module in model.modules()
+            if isinstance(module, nn.BatchNorm2d)
+        )
+        assert all(
+            parameter.requires_grad
+            for parameter in model.exit_heads.parameters()
+        )
+        print(f"CIFAR-{classes}: final + 82 exits verified")

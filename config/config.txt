@@ -1,6 +1,25 @@
-# Initial planning settings; not yet read by code.
-learning_task = MNIST 0 vs 1
-research_datasets = CIFAR-10, CIFAR-100
+# Initial planning notes; RESNET_ settings below are read by the trainer.
+# learning_task = MNIST 0 vs 1
+# research_datasets = CIFAR-10, CIFAR-100
 # Fixed across noise levels: a pragmatic, revisitable stipulation.
-minimum_accuracy = undecided
+# minimum_accuracy = undecided
 # Noise definitions and severity scales remain undecided.
+
+#RESNET CONFIG
+# Applies before the final classifier and every exit classifier.
+# Pool globally across spatial dimensions: one value per channel.
+# Supported operations: AVERAGE, MAX, L2, STOCHASTIC.
+RESNET_TRAINING_POOLING_MODE = "AVERAGE"
+RESNET_STEM_KERNEL_SIZE = 3
+RESNET_STEM_CHANNELS = 16
+RESNET_STEM_STRIDE = 1
+RESNET_NORMALIZATION_LAYER = "BATCH_NORM_2D"
+RESNET_ACTIVATION = "RELU"
+RESNET_ARCHITECTURE = "cifar_resnet56"
+RESNET_STEM_EXIT_LOCATION = "AFTER_RELU"
+# Exit after the first convolution → BatchNorm2d → ReLU in each block.
+RESNET_BLOCK_FIRST_EXIT_LOCATION = "AFTER_RELU"
+# Exit on the residual branch after the second convolution → BatchNorm2d.
+RESNET_BLOCK_SECOND_EXIT_LOCATION = "BEFORE_SKIP_ADDITION"
+# Exit on the completed block after skip addition → ReLU.
+RESNET_BLOCK_OUTPUT_EXIT_LOCATION = "AFTER_RELU"
