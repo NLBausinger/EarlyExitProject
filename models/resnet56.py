@@ -188,8 +188,8 @@ TRAINING_DEFAULTS = {
     "RESNET_BATCH_SIZE": 128,
     "RESNET_EPOCHS": 200,
     "RESNET_LR_SCHEDULER": "multistep",
-    "RESNET_LR_MILESTONES": (100, 150),
-    "RESNET_LEARNING_RATES": (0.1, 0.01, 0.001),
+    "RESNET_LR_MILESTONES": (60, 120, 160),
+    "RESNET_LEARNING_RATES": (0.1, 0.02, 0.004, 0.0008),
     "RESNET_LOSS": "cross_entropy",
     "RESNET_LABEL_SMOOTHING": 0.0,
     "RESNET_RANDOM_CROP_PADDING": 4,
@@ -354,7 +354,9 @@ def train_and_save():
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--download", action="store_true")
     parser.add_argument(
-        "--device", choices=("auto", "cpu", "cuda"), default="auto"
+        "--device",
+        choices=("auto", "cpu", "cuda", "directml"),
+        default="auto",
     )
     args = parser.parse_args()
 
@@ -387,9 +389,16 @@ def train_and_save():
     device_name = args.device
     if device_name == "auto":
         device_name = "cuda" if torch.cuda.is_available() else "cpu"
-    if device_name == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError("CUDA requested but unavailable.")
-    device = torch.device(device_name)
+
+    if device_name == "directml":
+        import torch_directml
+        device = torch_directml.device()
+    elif device_name == "cuda":
+        if not torch.cuda.is_available():
+            raise RuntimeError("CUDA requested but unavailable.")
+        device = torch.device("cuda")
+    else:
+        device = torch.device("cpu")
 
     checkpoint_path = args.output_dir / f"{args.model_name}.pt"
     history_path = args.output_dir / f"{args.model_name}_history.json"
