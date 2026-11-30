@@ -15,16 +15,35 @@ from torch import nn
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 
-from models.resnet56 import ResNet56
+from models.resnet56 import ARCHITECTURE_SETTINGS, ResNet56
 from utils.cifar_paths import cifar_root
+
+
+def choose_device(requested):
+    if requested == "auto":
+        requested = "cuda" if torch.cuda.is_available() else "cpu"
+    if requested == "directml":
+        try:
+            import torch_directml
+        except ImportError as exc:
+            raise RuntimeError(
+                "DirectML requested but torch-directml is not installed."
+            ) from exc
+        return torch_directml.device(), "directml"
+    if requested == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA requested but unavailable.")
+    return torch.device(requested), requested
 
 
 def load_model(checkpoint_path, device):
     checkpoint = torch.load(
         checkpoint_path,
         map_location="cpu",
-        weights_only=False,
+        weights_only=True,
     )
+
+    if not isinstance(checkpoint, dict):
+        raise ValueError("Expected a checkpoint with model and configuration fields.")
 
     # Epoch snapshots contain just the two heads. Recover their exact frozen backbone.
     snapshot = None
@@ -33,7 +52,7 @@ def load_model(checkpoint_path, device):
         backbone_path = Path(checkpoint_path).parent / snapshot["base_checkpoint"]
         if hashlib.sha256(backbone_path.read_bytes()).hexdigest() != snapshot["base_sha256"]:
             raise ValueError(f"Backbone checksum mismatch for {backbone_path}")
-        checkpoint = torch.load(backbone_path, map_location="cpu", weights_only=False)
+        checkpoint = torch.load(backbone_path, map_location="cpu", weights_only=True)
 
     required = {
         "model_state_dict",
@@ -53,21 +72,7 @@ def load_model(checkpoint_path, device):
     if dataset_name not in ("cifar10", "cifar100"):
         raise ValueError(f"Unsupported dataset: {dataset_name}")
 
-    # Validate against the architecture currently implemented in resnet56.py.
-    # Refuse incompatible configurations instead of silently ignoring them.
-    implemented = {
-        "RESNET_ARCHITECTURE": "cifar_resnet56",
-        "RESNET_STEM_KERNEL_SIZE": 3,
-        "RESNET_STEM_CHANNELS": 16,
-        "RESNET_STEM_STRIDE": 1,
-        "RESNET_NORMALIZATION_LAYER": "BATCH_NORM_2D",
-        "RESNET_ACTIVATION": "RELU",
-        "RESNET_STEM_EXIT_LOCATION": "AFTER_RELU",
-        "RESNET_BLOCK_FIRST_EXIT_LOCATION": "AFTER_RELU",
-        "RESNET_BLOCK_SECOND_EXIT_LOCATION": "BEFORE_SKIP_ADDITION",
-        "RESNET_BLOCK_OUTPUT_EXIT_LOCATION": "AFTER_RELU",
-    }
-    for key, expected in implemented.items():
+    for key, expected in ARCHITECTURE_SETTINGS.items():
         if key not in config or config[key] != expected:
             raise ValueError(
                 f"{key} must be {expected!r} for this implementation; "
@@ -75,10 +80,22 @@ def load_model(checkpoint_path, device):
             )
 
     num_classes = 10 if dataset_name == "cifar10" else 100
+    architecture = checkpoint.get("exit_head_architecture", "linear")
+    if architecture == "mlp" and "exit_head_hidden_multiplier" not in checkpoint:
+        raise ValueError("MLP checkpoint is missing its exit head hidden multiplier.")
     model = ResNet56(
         num_classes=num_classes,
         pooling_mode=config["RESNET_TRAINING_POOLING_MODE"],
+        exit_head_architecture=architecture,
+        exit_head_hidden_multiplier=checkpoint.get("exit_head_hidden_multiplier", 1.0),
     )
+    if "exit_ids" in checkpoint:
+        saved_exit_ids = checkpoint["exit_ids"]
+        if not isinstance(saved_exit_ids, (list, tuple)) or list(saved_exit_ids) != model.exit_ids:
+            raise ValueError("Checkpoint exit order does not match the model.")
+    elif architecture == "mlp":
+        raise ValueError("MLP checkpoint is missing its exit order.")
+
     model.load_state_dict(checkpoint["model_state_dict"], strict=True)
     if snapshot is not None:
         for name, state in snapshot["exit_heads"].items():
@@ -111,7 +128,7 @@ def evaluate(model, loader, device):
     total_samples = 0
     criterion = nn.CrossEntropyLoss(reduction="sum")
 
-    with torch.inference_mode():
+    with torch.no_grad():
         for images, labels in loader:
             images = images.to(device)
             labels = labels.to(device)
@@ -144,19 +161,14 @@ def main():
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--download", action="store_true")
     parser.add_argument(
-        "--device", choices=("auto", "cpu", "cuda"), default="auto"
+        "--device", choices=("auto", "cpu", "cuda", "directml"), default="auto"
     )
     args = parser.parse_args()
 
     if args.batch_size < 1 or args.workers < 0:
         parser.error("Batch size must be positive; workers nonnegative.")
 
-    device_name = args.device
-    if device_name == "auto":
-        device_name = "cuda" if torch.cuda.is_available() else "cpu"
-    if device_name == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError("CUDA requested but unavailable.")
-    device = torch.device(device_name)
+    device, _ = choose_device(args.device)
 
     model, checkpoint, dataset_name, num_classes = load_model(
         args.model, device
