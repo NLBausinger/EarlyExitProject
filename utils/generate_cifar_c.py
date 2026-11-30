@@ -1,8 +1,14 @@
 import os
+from pathlib import Path
 import cv2 # If errors; Use Bash Command: pip install opencv-python-headless torchvision scikit-image numpy
 import numpy as np
 import torchvision
 from skimage.util import random_noise
+
+if __package__:
+    from .cifar_paths import cifar_root
+else:
+    from cifar_paths import cifar_root
 
 def save_image(img_array, save_dir, filename):
     """Converts back to 0-255 uint8 and saves the image."""
@@ -23,7 +29,8 @@ def main():
     # 1. Download/Load clean CIFAR-100 dataset
     # We use the test set (10,000 images) as is standard for corruption evaluation
     print("Downloading CIFAR-100...")
-    cifar100 = torchvision.datasets.CIFAR100(root='./data', train=False, download=True)
+    data_root = cifar_root(Path("data"), "cifar100")
+    cifar100 = torchvision.datasets.CIFAR100(root=str(data_root), train=False, download=True)
     
     # 2. Define parameters exactly as requested in the email
     sp_amounts = np.arange(0.05, 1.05, 0.05)     # 0.05 to 1.00
@@ -31,7 +38,7 @@ def main():
     speckle_stddevs = np.arange(0.05, 1.05, 0.05)# 0.05 to 1.00
     poisson_peaks = [256, 128, 64, 32, 16, 8, 4, 2]
     
-    base_dir = os.path.join("data", "Cifar100")
+    base_dir = os.path.join(data_root, "Cifar100")
     os.makedirs(base_dir, exist_ok=True)
     
     # Set a constant seed for reproducibility across trials

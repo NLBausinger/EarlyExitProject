@@ -2,6 +2,7 @@ import argparse
 import json
 import random
 import runpy
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,12 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, transforms
+
+if not __package__:
+    # Direct execution starts with models/ on the import path.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from utils.cifar_paths import cifar_root
 
 
 class ExitHead(nn.Module):
@@ -349,7 +356,8 @@ def train_and_save():
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--data-root", type=Path, default=Path("data"))
     parser.add_argument(
-        "--output-dir", type=Path, default=Path("checkpoints")
+        "--output-dir", type=Path,
+        help="Output directory. Defaults to checkpoints/<dataset>/<model-name>/.",
     )
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--download", action="store_true")
@@ -359,7 +367,7 @@ def train_and_save():
     args = parser.parse_args()
 
     if (
-        args.model_name in (".", "..")
+        not args.model_name or args.model_name in (".", "..")
         or any(c in args.model_name for c in '<>:"/\\|?*\n\r')
     ):
         parser.error("Use a filename-safe model name.")
@@ -391,21 +399,28 @@ def train_and_save():
         raise RuntimeError("CUDA requested but unavailable.")
     device = torch.device(device_name)
 
-    checkpoint_path = args.output_dir / f"{args.model_name}.pt"
-    history_path = args.output_dir / f"{args.model_name}_history.json"
+    if args.output_dir is None:
+        output_dir = Path("checkpoints") / args.dataset / args.model_name
+        model_stem = "backbone"
+    else:
+        output_dir = args.output_dir
+        model_stem = args.model_name
+    checkpoint_path = output_dir / f"{model_stem}.pt"
+    history_path = output_dir / f"{model_stem}_history.json"
     if checkpoint_path.exists() or history_path.exists():
         raise FileExistsError(
             "This model name already exists. Choose a new model name."
         )
-    args.output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "metrics").mkdir(parents=True, exist_ok=True)
 
     dataset_class = (
         datasets.CIFAR10
         if args.dataset == "cifar10"
         else datasets.CIFAR100
     )
+    data_root = cifar_root(args.data_root, args.dataset)
     raw_dataset = dataset_class(
-        root=str(args.data_root),
+        root=str(data_root),
         train=True,
         download=args.download,
     )
@@ -461,13 +476,13 @@ def train_and_save():
     ])
 
     training_dataset = dataset_class(
-        root=str(args.data_root),
+        root=str(data_root),
         train=True,
         download=False,
         transform=train_transform,
     )
     validation_dataset = dataset_class(
-        root=str(args.data_root),
+        root=str(data_root),
         train=True,
         download=False,
         transform=validation_transform,
