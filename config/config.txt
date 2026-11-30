@@ -1,32 +1,70 @@
-# Initial planning notes; RESNET_ settings below are read by the trainer.
-# learning_task = MNIST 0 vs 1
-# research_datasets = CIFAR-10, CIFAR-100
-# Fixed across noise levels: a pragmatic, revisitable stipulation.
-# minimum_accuracy = undecided
-# Noise definitions and severity scales remain undecided.
-
-#RESNET CONFIG
-# Applies before the final classifier and every exit classifier.
-# Pool globally across spatial dimensions: one value per channel.
-# Supported operations: AVERAGE, MAX, L2, STOCHASTIC.
+# ResNet-56 architecture and reproducibility settings.
+RESNET_ARCHITECTURE = "cifar_resnet56"
+RESNET_DATASETS = ("cifar10", "cifar100")
+RESNET_NUM_CLASSES = {"cifar10": 10, "cifar100": 100}
+RESNET_SEPARATE_MODEL_PER_DATASET = True
+RESNET_PRETRAINED = False
+RESNET_INPUT_SIZE = (32, 32)
 RESNET_TRAINING_POOLING_MODE = "AVERAGE"
 RESNET_STEM_KERNEL_SIZE = 3
 RESNET_STEM_CHANNELS = 16
 RESNET_STEM_STRIDE = 1
 RESNET_NORMALIZATION_LAYER = "BATCH_NORM_2D"
 RESNET_ACTIVATION = "RELU"
-RESNET_ARCHITECTURE = "cifar_resnet56"
 RESNET_STEM_EXIT_LOCATION = "AFTER_RELU"
+RESNET_BLOCK_FIRST_EXIT_LOCATION = "AFTER_RELU"
+RESNET_BLOCK_SECOND_EXIT_LOCATION = "BEFORE_SKIP_ADDITION"
+RESNET_BLOCK_OUTPUT_EXIT_LOCATION = "AFTER_RELU"
+
+# Clean backbone training. Existing checkpoints carry their own training settings.
+RESNET_TRAIN_SAMPLES = 45000
+RESNET_VALIDATION_SAMPLES = 5000
+RESNET_TEST_SPLIT = "official_test"
+RESNET_STRATIFIED_SPLIT = True
+RESNET_SPLIT_SEED = 42
+RESNET_SEEDS = (42,)
+RESNET_OPTIMIZER = "sgd"
+RESNET_MOMENTUM = 0.9
 RESNET_WEIGHT_DECAY = 0.0005
+RESNET_BATCH_SIZE = 128
+RESNET_EPOCHS = 200
+RESNET_LR_SCHEDULER = "multistep"
 RESNET_LR_MILESTONES = (60, 120, 160)
 RESNET_LEARNING_RATES = (0.1, 0.02, 0.004, 0.0008)
-RESNET_EPOCHS = 200
+RESNET_LOSS = "cross_entropy"
+RESNET_LABEL_SMOOTHING = 0.0
+RESNET_CHECKPOINT_METRIC = "validation_accuracy"
+RESNET_CHECKPOINT_MODE = "max"
+RESNET_RANDOM_CROP_PADDING = 4
+RESNET_HORIZONTAL_FLIP_PROBABILITY = 0.5
+RESNET_NORMALIZATION = "per_dataset_training_split_channel_mean_std"
+RESNET_TRAINING_NOISE = None
+RESNET_EVAL_AUGMENTATION = False
+RESNET_EVAL_BATCHNORM_MODE = "eval"
+RESNET_DETERMINISTIC = True
+RESNET_RECORD_SOFTWARE_VERSIONS = True
+RESNET_SAVE_SPLIT_INDICES = True
+# Retained metadata from the historical Cutout experiments.
 RESNET_CUTOUT_ENABLED = True
 RESNET_CUTOUT_N_HOLES = 1
 RESNET_CUTOUT_LENGTH = 8
-# Exit after the first convolution → BatchNorm2d → ReLU in each block.
-RESNET_BLOCK_FIRST_EXIT_LOCATION = "AFTER_RELU"
-# Exit on the residual branch after the second convolution → BatchNorm2d.
-RESNET_BLOCK_SECOND_EXIT_LOCATION = "BEFORE_SKIP_ADDITION"
-# Exit on the completed block after skip addition → ReLU.
-RESNET_BLOCK_OUTPUT_EXIT_LOCATION = "AFTER_RELU"
+
+# Exit-head training. Select "mlp" to train a hidden ReLU layer.
+RESNET_EXIT_HEAD_TRAINING = "frozen_backbone"
+RESNET_EXIT_HEAD_ARCHITECTURE = "linear"
+RESNET_EXIT_HEAD_HIDDEN_MULTIPLIER = 1.0
+
+# Early-exit strategy evaluation.
+RESNET_EVAL_CONFIDENCE_THRESHOLDS = [0.50, 0.60, 0.70, 0.80, 0.90, 0.95, 0.99]
+RESNET_EVAL_PATIENCE_VALUES = [2, 3, 4, 5, 6, 8, 10]
+RESNET_EVAL_E2CM_THRESHOLDS = {
+    "cifar10": [0.12, 0.15, 0.20, 0.3, 0.5, 0.7, 0.9],
+    "cifar100": [0.012, 0.015, 0.020, 0.03, 0.05, 0.1, 0.2],
+}
+RESNET_EVAL_NN_NEIGHBORS = {"cifar10": [50], "cifar100": [200]}
+RESNET_EVAL_NN_AGREEMENT_THRESHOLDS = [0.2, 0.4, 0.6, 0.8, 0.99]
+RESNET_EVAL_STRATEGIES = ["confidence", "patience"]
+RESNET_EVAL_NOISE_DATASETS = ["all"]
+RESNET_EVAL_FINAL_FALLBACK = True
+RESNET_EVAL_BATCH_SIZE = 128
+RESNET_EVAL_WORKERS = 0

@@ -1,7 +1,6 @@
 import torch
 from fvcore.nn import FlopCountAnalysis
 
-
 def evaluate_early_exits(model, dataloader, device="cuda"):
     model.eval()
     model.to(device)
