@@ -1,5 +1,79 @@
+# ==========================================
+# DEFAULT: Ignore everything
+# ==========================================
+/*
 
-data/cifar10
+# ==========================================
+# Root-level project files
+# ==========================================
+!.gitignore
+!README.md
+!requirements.txt
+!pyproject.toml
+!setup.py
+!setup.cfg
+!pytest.ini
+!*.py
+!*.md
+!*.txt
 
+# ==========================================
+# Source code directories
+# ==========================================
+!models/
+!utils/
+!config/
+!tests/
+
+# ==========================================
+# Data: allow scripts, exclude datasets
+# ==========================================
+!data/
+/data/*
+!/data/*.py
+
+# Explicitly exclude CIFAR datasets
+data/cifar10/
+data/cifar100/
+
+# ==========================================
+# Python generated files
+# ==========================================
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+
+# ==========================================
+# Python virtual environments
+# ==========================================
+.venv/
+.venv-directml/
+venv/
+env/
+
+# ==========================================
+# Model checkpoints and generated results
+# ==========================================
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.h5
+
+# ==========================================
+# IDE and OS files
+# ==========================================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ==========================================
+# Testing and caching
+# ==========================================
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/

@@ -10,11 +10,9 @@ Checkboxes track implementation or completion only. Agreement does not mean impl
 Naming conventions
 - [x] Agreed — Model-related configuration names use RESNET_.
 - [x] Agreed — Preserve user-specified names: RESNET_LEARNING_RATES, RESNET_SEEDS, RESNET_TRAINING_POOLING_MODE.
-- [ ] Agreed — Await the user's conventions for other configuration families; do not invent replacements.
-- [x] Recorded — Existing configuration file is config/config. Older config/config.txt remains in place.
-- [ ] Proposal — Keep this checklist current as decisions and implementation change.
+- [x] Recorded — The authoritative configuration is config/config.txt.
 Current configuration inventory
-Recorded inventory from config/config as last read on 2026-10-11; presence does not imply individual approval.
+Historical inventory from the extensionless configuration as read on 2026-10-11. The live configuration preserves the config.txt runtime values.
 Explicitly chosen names: RESNET_LEARNING_RATES, RESNET_SEEDS, RESNET_TRAINING_POOLING_MODE. The last of these was not yet present in the configuration.
 The inventory below includes the explicitly chosen names above. The remaining names were introduced by the assistant to represent baseline defaults or supporting details; their spelling and necessity remain reviewable:
 RESNET_ARCHITECTURE, RESNET_DATASETS, RESNET_NUM_CLASSES,
@@ -82,3 +80,14 @@ Session sequence
 - [ ] Agreed — Session 2: create noisy CIFAR-10/100 datasets with specified parameter grids and preserved labels.
 - [ ] Agreed — Session 2 handoff must carry instructions for Session 3.
 - [ ] Agreed — Session 3: define confidence thresholds, patience streak requirements, E2MC thresholds, NN similarity thresholds, and other agreed strategy parameters.
+
+## Historical backbone recipes
+
+The extensionless configuration specified weight decay 0.0001, milestones
+(100, 150), rates (0.1, 0.01, 0.001), and gamma 0.1. The CIFAR-10 backbone
+used that recipe. The selected CIFAR-100 diagnostics backbone used the same
+schedule with weight decay 0.0005. The consolidated configuration preserves
+the later config.txt schedule and weight decay. Its explicit rates define the
+schedule. The old exit-location placeholder was superseded by the four
+attachment-point settings. See the saved checkpoints for exact training
+metadata.

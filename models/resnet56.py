@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import random
 import runpy
 from pathlib import Path
@@ -13,14 +14,27 @@ from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, transforms
 
 
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "config" / "config.txt"
+
+
 class ExitHead(nn.Module):
-    def __init__(self, channels, num_classes):
+    def __init__(self, channels, num_classes, hidden_width=None):
         super().__init__()
         self.pool = nn.AdaptiveAvgPool2d(1)
-        self.classifier = nn.Linear(channels, num_classes)
+        if hidden_width is None:
+            self.classifier = nn.Linear(channels, num_classes)
+        else:
+            self.classifier = nn.Sequential(
+                nn.Linear(channels, hidden_width),
+                nn.ReLU(),
+                nn.Linear(hidden_width, num_classes),
+            )
+
+    def pool_features(self, features):
+        return self.pool(features).flatten(1)
 
     def forward(self, features):
-        return self.classifier(self.pool(features).flatten(1))
+        return self.classifier(self.pool_features(features))
 
 
 class Shortcut(nn.Module):
@@ -72,7 +86,10 @@ class ResidualBlock(nn.Module):
 
 
 class ResNet56(nn.Module):
-    def __init__(self, num_classes, pooling_mode="AVERAGE"):
+    def __init__(
+        self, num_classes, pooling_mode="AVERAGE", *,
+        exit_head_architecture="linear", exit_head_hidden_multiplier=1.0,
+    ):
         super().__init__()
 
         if num_classes not in (10, 100):
@@ -81,6 +98,26 @@ class ResNet56(nn.Module):
             raise NotImplementedError(
                 "Only AVERAGE pooling is currently implemented."
             )
+
+        if exit_head_architecture not in ("linear", "mlp"):
+            raise ValueError("Exit head architecture must be 'linear' or 'mlp'.")
+        if (
+            isinstance(exit_head_hidden_multiplier, bool)
+            or not isinstance(exit_head_hidden_multiplier, (int, float))
+            or not math.isfinite(exit_head_hidden_multiplier)
+            or exit_head_hidden_multiplier <= 0
+        ):
+            raise ValueError("Exit head hidden multiplier must be finite and positive.")
+        self.exit_head_architecture = exit_head_architecture
+        self.exit_head_hidden_multiplier = (
+            float(exit_head_hidden_multiplier) if exit_head_architecture == "mlp" else 1.0
+        )
+
+        def make_exit_head(channels):
+            width = None
+            if exit_head_architecture == "mlp":
+                width = max(1, round(channels * self.exit_head_hidden_multiplier))
+            return ExitHead(channels, num_classes, width)
 
         self.stem = nn.Sequential(
             nn.Conv2d(
@@ -91,7 +128,7 @@ class ResNet56(nn.Module):
         )
         self.blocks = nn.ModuleList()
         self.exit_heads = nn.ModuleDict({
-            "stem": ExitHead(16, num_classes)
+            "stem": make_exit_head(16)
         })
         self.exit_ids = ["stem"]
 
@@ -109,9 +146,7 @@ class ResNet56(nn.Module):
                         f"stage{stage}_block{block_number}_{location}"
                     )
                     self.exit_ids.append(exit_id)
-                    self.exit_heads[exit_id] = ExitHead(
-                        out_channels, num_classes
-                    )
+                    self.exit_heads[exit_id] = make_exit_head(out_channels)
                 in_channels = out_channels
 
         self.final_head = ExitHead(64, num_classes)
@@ -128,26 +163,40 @@ class ResNet56(nn.Module):
                 nn.init.zeros_(module.bias)
 
     def forward(self, x, return_exits=False):
+        final, exits, _ = self._forward(x, return_exits, return_features=False)
+        return (final, exits) if return_exits else final
+
+    def forward_with_features(self, x, return_exits=True):
+        """Return final logits, optional intermediate logits, and pooled exit features."""
+        return self._forward(x, return_exits, return_features=True)
+
+    def _forward(self, x, return_exits, return_features):
         x = self.stem(x)
         exits = {}
-        if return_exits:
-            exits["stem"] = self.exit_heads["stem"](x)
+        pooled_features = {}
+        collect = return_exits or return_features
+
+        def collect_exit(exit_id, feature_map):
+            head = self.exit_heads[exit_id]
+            if return_features:
+                pooled = head.pool_features(feature_map)
+                pooled_features[exit_id] = pooled
+                if return_exits:
+                    exits[exit_id] = head.classifier(pooled)
+            else:
+                exits[exit_id] = head(feature_map)
+
+        if collect:
+            collect_exit("stem", x)
 
         for index, block in enumerate(self.blocks):
             x, features = block(x)
-            if return_exits:
-                stage = index // 9 + 1
-                block_number = index % 9 + 1
-                for location, feature in zip(
-                    ("first", "second", "output"), features
-                ):
-                    exit_id = (
-                        f"stage{stage}_block{block_number}_{location}"
-                    )
-                    exits[exit_id] = self.exit_heads[exit_id](feature)
+            if collect:
+                start = 1 + 3 * index
+                for exit_id, feature_map in zip(self.exit_ids[start:start + 3], features):
+                    collect_exit(exit_id, feature_map)
 
-        final = self.final_head(x)
-        return (final, exits) if return_exits else final
+        return self.final_head(x), exits, pooled_features
 
     def train_backbone(self):
         self.requires_grad_(True)
@@ -188,8 +237,8 @@ TRAINING_DEFAULTS = {
     "RESNET_BATCH_SIZE": 128,
     "RESNET_EPOCHS": 200,
     "RESNET_LR_SCHEDULER": "multistep",
-    "RESNET_LR_MILESTONES": (100, 150),
-    "RESNET_LEARNING_RATES": (0.1, 0.01, 0.001),
+    "RESNET_LR_MILESTONES": (60, 120, 160),
+    "RESNET_LEARNING_RATES": (0.1, 0.02, 0.004, 0.0008),
     "RESNET_LOSS": "cross_entropy",
     "RESNET_LABEL_SMOOTHING": 0.0,
     "RESNET_RANDOM_CROP_PADDING": 4,
@@ -341,7 +390,7 @@ def save_checkpoint(path, checkpoint):
 
 def train_and_save():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument(
         "--dataset", choices=("cifar10", "cifar100"), required=True
     )
@@ -354,7 +403,9 @@ def train_and_save():
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--download", action="store_true")
     parser.add_argument(
-        "--device", choices=("auto", "cpu", "cuda"), default="auto"
+        "--device",
+        choices=("auto", "cpu", "cuda", "directml"),
+        default="auto",
     )
     args = parser.parse_args()
 
@@ -387,9 +438,16 @@ def train_and_save():
     device_name = args.device
     if device_name == "auto":
         device_name = "cuda" if torch.cuda.is_available() else "cpu"
-    if device_name == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError("CUDA requested but unavailable.")
-    device = torch.device(device_name)
+
+    if device_name == "directml":
+        import torch_directml
+        device = torch_directml.device()
+    elif device_name == "cuda":
+        if not torch.cuda.is_available():
+            raise RuntimeError("CUDA requested but unavailable.")
+        device = torch.device("cuda")
+    else:
+        device = torch.device("cpu")
 
     checkpoint_path = args.output_dir / f"{args.model_name}.pt"
     history_path = args.output_dir / f"{args.model_name}_history.json"
