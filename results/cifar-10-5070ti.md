@@ -16,10 +16,10 @@ The evaluator simulates exit decisions from a full forward pass and estimates th
 
 ## Replication artifacts
 
-- [Full-depth baseline checkpoint](../checkpoints/cifar10_resnet56_average_seed42_5070ti.pt) is the starting point for training the two exit heads.
-- [Trained two-exit checkpoint](../checkpoints/cifar10_resnet56_two_exits_seed42_5070ti.pt) reproduces the confidence and oracle evaluations with the evaluator code from the `early-exit-metrics` branch. It contains the model weights, normalization, and validation indices. The confidence threshold is set at evaluation time.
+- [Full-depth baseline checkpoint](../checkpoints/cifar10/seed42-5070ti-backbone/backbone.pt) is the starting point for training the two exit heads.
+- [Trained two-exit checkpoint](../checkpoints/cifar10/seed42-5070ti-two-exits/two_exits.pt) reproduces the confidence and oracle evaluations. It contains the model weights, normalization, and validation indices. The confidence threshold is set at evaluation time.
 
-[threshold-09]: ../checkpoints/cifar10_resnet56_two_exits_seed42_5070ti_validation_threshold_0.9_metrics.json
-[threshold-075]: ../checkpoints/cifar10_resnet56_two_exits_seed42_5070ti_validation_threshold_0.75_metrics.json
-[threshold-05]: ../checkpoints/cifar10_resnet56_two_exits_seed42_5070ti_validation_threshold_0.5_metrics.json
-[oracle]: ../checkpoints/cifar10_resnet56_two_exits_seed42_5070ti_validation_oracle_metrics.json
+[threshold-09]: ../checkpoints/cifar10/seed42-5070ti-two-exits/metrics/two_exits_validation_threshold_0.9_metrics.json
+[threshold-075]: ../checkpoints/cifar10/seed42-5070ti-two-exits/metrics/two_exits_validation_threshold_0.75_metrics.json
+[threshold-05]: ../checkpoints/cifar10/seed42-5070ti-two-exits/metrics/two_exits_validation_threshold_0.5_metrics.json
+[oracle]: ../checkpoints/cifar10/seed42-5070ti-two-exits/metrics/two_exits_validation_oracle_metrics.json

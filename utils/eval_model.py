@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 
 from models.resnet56 import ARCHITECTURE_SETTINGS, ResNet56
+from utils.cifar_paths import cifar_root
 
 
 def choose_device(requested):
@@ -42,6 +44,15 @@ def load_model(checkpoint_path, device):
 
     if not isinstance(checkpoint, dict):
         raise ValueError("Expected a checkpoint with model and configuration fields.")
+
+    # Epoch snapshots contain just the two heads. Recover their exact frozen backbone.
+    snapshot = None
+    if checkpoint.get("format") == "resnet56_exit_heads_v1":
+        snapshot = checkpoint
+        backbone_path = Path(checkpoint_path).parent / snapshot["base_checkpoint"]
+        if hashlib.sha256(backbone_path.read_bytes()).hexdigest() != snapshot["base_sha256"]:
+            raise ValueError(f"Backbone checksum mismatch for {backbone_path}")
+        checkpoint = torch.load(backbone_path, map_location="cpu", weights_only=True)
 
     required = {
         "model_state_dict",
@@ -86,6 +97,14 @@ def load_model(checkpoint_path, device):
         raise ValueError("MLP checkpoint is missing its exit order.")
 
     model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+    if snapshot is not None:
+        for name, state in snapshot["exit_heads"].items():
+            model.exit_heads[name].load_state_dict(state, strict=True)
+        checkpoint.update(
+            model_state_dict=model.state_dict(), exit_heads_trained=True,
+            trained_exit_ids=list(snapshot["exit_heads"]), exit_head_epoch=snapshot["epoch"],
+            model_name=Path(checkpoint_path).stem,
+        )
     model.to(device).eval()
 
     mean = np.asarray(checkpoint["normalization_mean"], dtype=float)
@@ -137,7 +156,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--data-root", type=Path, default=Path("data"))
-    parser.add_argument("--output-dir", type=Path, default=Path("evaluations"))
+    parser.add_argument("--output-dir", type=Path, help="Report directory. Defaults to metrics/ beside the checkpoint.")
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--download", action="store_true")
@@ -166,7 +185,7 @@ def main():
         else datasets.CIFAR100
     )
     test_set = dataset_class(
-        root=str(args.data_root),
+        root=str(cifar_root(args.data_root, dataset_name)),
         train=False,
         download=args.download,
         transform=transform,
@@ -267,8 +286,9 @@ def main():
             "Training/validation history not included in checkpoint.",
         ])
 
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = args.output_dir / f"{model_name}_eval.txt"
+    output_dir = args.output_dir or args.model.parent / "metrics"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / f"{model_name}_eval.txt"
     output_path.write_text("\n".join(report) + "\n", encoding="utf-8")
 
     print(f"Top-1 accuracy: {accuracy * 100:.2f}%")
