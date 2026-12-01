@@ -12,7 +12,12 @@ from matplotlib.ticker import MaxNLocator, StrMethodFormatter
 
 
 # Shapes also distinguish thresholds when a report is printed in grayscale.
-STYLES = {0.5: ("#146488", "o"), 0.75: ("#bc5418", "^"), 0.9: ("#705299", "s")}
+STYLES = {
+    0.50: ("#146488", "o"), 0.60: ("#33836b", "v"),
+    0.70: ("#9a7514", "P"), 0.75: ("#bc5418", "^"),
+    0.80: ("#b24b74", "X"), 0.90: ("#705299", "s"),
+    0.95: ("#566781", "h"), 0.99: ("#373c42", "d"),
+}
 LOSS_BUDGET_PP = 0.50
 
 
@@ -27,7 +32,13 @@ class Point:
 def load_points(run_dir):
     points = []
     reference = None
-    for threshold in STYLES:
+    # Older runs have just the original three thresholds. Require a complete set for either layout.
+    prefix, suffix = "two_exits_validation_threshold_", "_metrics.json"
+    thresholds = sorted(float(p.name[len(prefix):-len(suffix)]) for p in
+                        (run_dir / "metrics").glob(f"{prefix}*{suffix}"))
+    if thresholds not in ([0.5, 0.75, 0.9], sorted(STYLES)):
+        raise ValueError(f"Expected a complete three- or eight-threshold history in {run_dir}; found {thresholds}")
+    for threshold in thresholds:
         path = run_dir / "metrics" / f"two_exits_validation_threshold_{threshold}_metrics.json"
         report = json.loads(path.read_text(encoding="utf-8"))
         if report["threshold"] != threshold:
@@ -61,7 +72,7 @@ def plot_run(run_dir):
     dataset, samples, baseline, points = load_points(run_dir)
     name = {"cifar10": "CIFAR-10", "cifar100": "CIFAR-100"}.get(dataset, dataset)
     draw_figure(metrics, name, samples, baseline, points)
-    for threshold in STYLES:
+    for threshold in sorted({p.threshold for p in points}):
         group = [p for p in points if p.threshold == threshold]
         draw_figure(metrics, name, samples, baseline, group, threshold)
 
@@ -95,7 +106,7 @@ def plot_oracle(metrics, name, samples, baseline, points, epochs):
     ax.set(title=f"{name}  |  Earliest correct exit on clean validation",
            xlabel="Estimated FLOPs saved relative to full depth (%)", ylabel="Validation accuracy (%)")
     ax.grid(alpha=.2)
-    ax.legend(fontsize=8)
+    ax.legend(loc="upper left", bbox_to_anchor=(1, 1), fontsize=8)
     try:
         for suffix in ("png", "pdf"):
             fig.savefig(metrics / f"oracle_accuracy_vs_compute.{suffix}", dpi=300)
@@ -110,7 +121,8 @@ def draw_figure(metrics, name, samples, baseline, points, selected_threshold=Non
         stem += f"_threshold_{selected_threshold:.2f}"
         title = f"{name}  |  Confidence threshold {selected_threshold:.2f}"
     fig, ax = plt.subplots(figsize=(8.2, 5.4))
-    fig.subplots_adjust(left=.115, right=.965, top=.77, bottom=.26)
+    combined_grid = len({p.threshold for p in points}) > 3
+    fig.subplots_adjust(left=.115, right=.965, top=.77, bottom=.32 if combined_grid else .26)
     fig.text(.07, .925, title, fontsize=19,
              weight="bold", color="#193442")
     fig.text(.07, .862, f"Clean validation · {samples:,} images · {len(points)} observations"

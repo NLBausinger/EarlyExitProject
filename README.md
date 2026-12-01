@@ -56,7 +56,7 @@ commands to the same baseline recipes.
 
 ### Validate exit heads after every epoch
 
-Run this command from the project root to train both exit heads on the saved CIFAR-100 backbone for 100 epochs. Each epoch uses the original training split, then scores the two exits and final classifier on the backbone's clean validation split. The three confidence thresholds share that epoch's weights and predictions.
+Run this command from the project root to train both exit heads on the saved CIFAR-100 backbone for 100 epochs. Each epoch uses the original training split, then scores the two exits and final classifier on the backbone's clean validation split. All eight validation thresholds share that epoch's weights and predictions.
 
 ```bash
 python -m models.train_exit_heads \
@@ -66,9 +66,9 @@ python -m models.train_exit_heads \
 
 For CIFAR-10, use `checkpoints/cifar10/seed42-5070ti-wd1e-4-backbone/backbone.pt` and a fresh CIFAR-10 run directory. Defaults are 100 epochs, Adam at 0.001, a batch size of 128, four data workers, and CUDA.
 
-Each run writes three cumulative files under `metrics/`, named `two_exits_validation_threshold_0.5_metrics.json`, `two_exits_validation_threshold_0.75_metrics.json`, and `two_exits_validation_threshold_0.9_metrics.json`. Each file records the training settings, source and backbone fingerprints, and an ordered `epochs` list. A row identifies the epoch, its shared head checkpoint (relative to the run folder), training loss, full-depth and policy accuracy, per-exit counts and errors, and estimated FLOPs.
+Each run writes one cumulative JSON under `metrics/` per clean validation threshold (0.50, 0.60, 0.70, 0.75, 0.80, 0.90, 0.95, 0.99), such as `two_exits_validation_threshold_0.6_metrics.json`. Each file records the training settings, source and backbone fingerprints, and an ordered `epochs` list. A row identifies the epoch, its shared head checkpoint (relative to the run folder), training loss, full-depth and policy accuracy, per-exit counts and errors, and estimated FLOPs.
 
-The trainer uses Matplotlib to save `metrics/accuracy_vs_compute.png` (300 DPI) and `metrics/accuracy_vs_compute.pdf` (vector) at the end of a run. Every epoch and threshold is plotted. The outlined point shows the largest positive estimated savings within an illustrative 0.50-percentage-point drop from full-depth accuracy. The line follows the Pareto frontier of the measured choices, including full depth.
+The trainer uses Matplotlib to save `metrics/accuracy_vs_compute.png` (300 DPI) and `metrics/accuracy_vs_compute.pdf` (vector) at the end of a run. New runs plot every epoch at all eight clean-validation thresholds: one combined figure, eight individual figures, and an oracle comparison. Each is saved as a PNG and PDF. Archived three-threshold histories retain their original plots. The outlined point shows the largest positive estimated savings within an illustrative 0.50-percentage-point drop from full-depth accuracy. The line follows the Pareto frontier of the measured choices, including full depth.
 
 This command regenerates both figures for each listed run from its saved JSON histories.
 
@@ -156,7 +156,7 @@ periodic noise
 
 ### Per-epoch oracle validation
 
-Head training also writes `metrics/two_exits_validation_oracle_metrics.json`. Each epoch uses the same clean validation predictions as the three confidence thresholds. The oracle uses the true label to choose the earliest correct classifier and charges the full path when all classifiers miss. Labels are used only for evaluation. Each row links to the head snapshot and records accuracy, estimated FLOPs, exit counts, and how many images every head missed. The plotting script produces `oracle_accuracy_vs_compute.png` and a matching PDF showing all oracle epochs and a final-epoch comparison with the confidence policies.
+Head training also writes `metrics/two_exits_validation_oracle_metrics.json`. Each epoch uses the same clean validation predictions as the confidence thresholds. The oracle uses the true label to choose the earliest correct classifier and charges the full path when all classifiers miss. Labels are used only for evaluation. Each row links to the head snapshot and records accuracy, estimated FLOPs, exit counts, and how many images every head missed. The plotting script produces `oracle_accuracy_vs_compute.png` and a matching PDF showing all oracle epochs and a final-epoch comparison with the confidence policies.
 
 ## Training the nonlinear heads
 

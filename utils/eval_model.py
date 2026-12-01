@@ -99,10 +99,16 @@ def load_model(checkpoint_path, device):
 
     model.load_state_dict(checkpoint["model_state_dict"], strict=True)
     if snapshot is not None:
+        layout = snapshot.get("exit_head_architecture", architecture)
+        if layout == "linear-mlp" and layout != architecture:
+            model.set_second_exit_mlp()
+        elif layout != architecture:
+            raise ValueError(f"Unsupported snapshot architecture: {layout}")
         for name, state in snapshot["exit_heads"].items():
             model.exit_heads[name].load_state_dict(state, strict=True)
         checkpoint.update(
             model_state_dict=model.state_dict(), exit_heads_trained=True,
+            exit_head_architecture=model.exit_head_architecture,
             trained_exit_ids=list(snapshot["exit_heads"]), exit_head_epoch=snapshot["epoch"],
             model_name=Path(checkpoint_path).stem,
         )

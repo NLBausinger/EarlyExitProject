@@ -11,7 +11,7 @@ import torch
 from evaluations.compute_metrics import collect_exit_predictions, estimate_path_costs, score_threshold
 from evaluations.evaluation_data import condition_details, make_loader
 from evaluations.oracleMetrics import score_oracle
-from models.train_exit_heads import THRESHOLDS, source_version, write_history
+from models.train_exit_heads import REPORT_THRESHOLDS, source_version, write_history
 from utils.eval_model import load_model
 
 
@@ -40,7 +40,7 @@ def evaluate(checkpoint_path, args):
     code["source_sha256"]["evaluations/gaussian_sweep.py"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     identity = {
         "checkpoint_sha256": hashlib.sha256(checkpoint_path.read_bytes()).hexdigest(),
-        "epoch": epoch, "thresholds": list(THRESHOLDS), "code_files": code["source_sha256"],
+        "epoch": epoch, "thresholds": list(REPORT_THRESHOLDS), "code_files": code["source_sha256"],
     }
     for index, (args.corruption, args.severity) in enumerate(conditions):
         filename = f"{args.corruption}_{args.severity}" if args.corruption else "clean"
@@ -58,7 +58,7 @@ def evaluate(checkpoint_path, args):
             raise ValueError(f"Expected 10,000 test images, received {len(correct)}")
         report = {
             **metadata, "evaluation": identity, "git_commit": code["git_commit"],
-            "threshold_metrics": [score_threshold(correct, confidence, t, *costs) for t in THRESHOLDS],
+            "threshold_metrics": [score_threshold(correct, confidence, t, *costs) for t in REPORT_THRESHOLDS],
             "oracle": score_oracle(correct, *costs),
         }
         write_history(path, report)

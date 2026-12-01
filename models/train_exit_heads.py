@@ -24,7 +24,9 @@ from models.resnet56 import save_checkpoint
 from utils.eval_model import load_model
 
 
-THRESHOLDS = (0.5, 0.75, 0.9)
+# The denser grid is scored on clean validation. CIFAR-C uses the reporting thresholds.
+VALIDATION_THRESHOLDS = (0.50, 0.60, 0.70, 0.75, 0.80, 0.90, 0.95, 0.99)
+REPORT_THRESHOLDS = (0.50, 0.75, 0.90)
 
 
 def source_version():
@@ -56,6 +58,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, type=Path, help="Frozen baseline checkpoint")
     parser.add_argument("--run-dir", required=True, type=Path, help="New training run directory")
+    parser.add_argument("--head-layout", choices=("linear-mlp",),
+                        help="Use a linear first exit and a one-hidden-layer ReLU second exit.")
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--head-learning-rate", type=float, default=0.001)
     parser.add_argument("--batch-size", type=int, default=128)
@@ -83,6 +87,9 @@ def main():
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
 
+    if args.head_layout == "linear-mlp":
+        model.set_second_exit_mlp()
+
     train_loader = make_loader(args, checkpoint, dataset, "train", torch.Generator().manual_seed(seed))
     validation_loader = make_loader(args, checkpoint, dataset, "validation")
     # Only weights change. The computation cost of each path stays fixed across epochs.
@@ -95,6 +102,7 @@ def main():
         "backbone_checkpoint": os.path.relpath(args.model, args.run_dir),
         "backbone_sha256": backbone_hash,
         "exit_blocks": EXIT_BLOCKS,
+        "exit_head_architecture": model.exit_head_architecture,
         "training": {
             "epochs_planned": args.epochs, "optimizer": "Adam",
             "learning_rate": args.head_learning_rate, "batch_size": args.batch_size,
@@ -111,14 +119,14 @@ def main():
     weights_dir.mkdir()
     metrics_dir = args.run_dir / "metrics"
     metrics_dir.mkdir()
-    histories = {t: {**metadata, "threshold": t, "epochs": []} for t in THRESHOLDS}
+    histories = {t: {**metadata, "threshold": t, "epochs": []} for t in VALIDATION_THRESHOLDS}
     oracle = {**metadata, "policy": "earliest_correct_oracle", "epochs": []}
     for progress in train_head_epochs(model, train_loader, device, args.epochs, args.head_learning_rate):
         epoch = progress["epoch"]
         correct, confidence = collect_exit_predictions(model, validation_loader, device)
         weights_path = weights_dir / f"epoch_{epoch:03d}.pt"
         reports = {}
-        for threshold in THRESHOLDS:
+        for threshold in VALIDATION_THRESHOLDS:
             measures = score_threshold(correct, confidence, threshold, *costs)
             measures.pop("threshold")  # Stored once in this threshold's history.
             reports[threshold] = {
@@ -136,6 +144,7 @@ def main():
             "base_checkpoint": os.path.relpath(args.model, weights_dir),
             "base_sha256": backbone_hash,
             "exit_heads": head_states,
+            "exit_head_architecture": model.exit_head_architecture,
         })
         # Score the very same predictions as the confidence policies without another forward pass.
         oracle["epochs"].append({
