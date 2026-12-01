@@ -25,12 +25,26 @@ Start with MNIST 0 versus 1 as a learning exercise; research targets are CIFAR-1
 
 ## Backbone training configs
 
-Both datasets use [the same ResNet-56 model](models/resnet56.py) and inherit the shared settings in [config/config](config/config). For training, pair the dataset with its config.
+[config/config.txt](config/config.txt) contains both original backbone
+recipes. Select the dataset with `--dataset` and its original recipe with
+`--baseline-recipe`.
 
-| Dataset | Training config | Weight decay |
-| --- | --- | ---: |
-| CIFAR-10 | [config/cifar10.py](config/cifar10.py) | 0.0001 |
-| CIFAR-100 | [config/cifar100.py](config/cifar100.py) | 0.0005 |
+| Dataset | Baseline weight decay |
+| --- | ---: |
+| CIFAR-10 | 0.0001 |
+| CIFAR-100 | 0.0005 |
+
+Both recipes use milestones at epochs 100 and 150 and learning rates of
+0.1, 0.01, and 0.001. For example, from the repository root:
+
+```bash
+python -m models.resnet56 --config config/config.txt --dataset cifar100 \
+  --baseline-recipe --model-name cifar100-baseline
+```
+
+Omitting `--baseline-recipe` uses the default training schedule in
+`config/config.txt`. The dataset-specific `.py` files forward existing
+commands to the same baseline recipes.
 
 ## Two-exit evaluation
 

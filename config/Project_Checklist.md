@@ -86,8 +86,7 @@ Session sequence
 The extensionless configuration specified weight decay 0.0001, milestones
 (100, 150), rates (0.1, 0.01, 0.001), and gamma 0.1. The CIFAR-10 backbone
 used that recipe. The selected CIFAR-100 diagnostics backbone used the same
-schedule with weight decay 0.0005. The consolidated configuration preserves
-the later config.txt schedule and weight decay. Its explicit rates define the
-schedule. The old exit-location placeholder was superseded by the four
-attachment-point settings. See the saved checkpoints for exact training
-metadata.
+schedule with weight decay 0.0005. Both baseline recipes now live in
+config/config.txt and are selected with the trainer's baseline-recipe flag.
+The default profile keeps the later schedule and weight decay. See the saved
+checkpoints for the exact training metadata of each run.

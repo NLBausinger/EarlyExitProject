@@ -269,12 +269,15 @@ def seed_worker(worker_id):
     random.seed(worker_seed)
 
 
-def load_config(path):
-    supplied = {
-        key: value
-        for key, value in runpy.run_path(str(path)).items()
-        if key.startswith("RESNET_")
-    }
+def load_config(path, *, baseline_dataset=None):
+    settings = runpy.run_path(str(path))
+    if baseline_dataset is None:
+        supplied = {key: value for key, value in settings.items() if key.startswith("RESNET_")}
+    else:
+        baseline = settings.get("backbone_baseline")
+        if not callable(baseline):
+            raise ValueError(f"{path} does not define a backbone baseline recipe.")
+        supplied = baseline(baseline_dataset)
     config = dict(TRAINING_DEFAULTS)
     config.update(supplied)
 
@@ -402,6 +405,10 @@ def train_and_save():
         "--dataset", choices=("cifar10", "cifar100"), required=True
     )
     parser.add_argument("--model-name", required=True)
+    parser.add_argument(
+        "--baseline-recipe", action="store_true",
+        help="Use the original backbone recipe for the selected dataset.",
+    )
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--data-root", type=Path, default=Path("data"))
     parser.add_argument(
@@ -425,7 +432,7 @@ def train_and_save():
     if args.workers < 0:
         parser.error("Workers cannot be negative.")
 
-    config = load_config(args.config)
+    config = load_config(args.config, baseline_dataset=args.dataset if args.baseline_recipe else None)
     seed = (
         args.seed
         if args.seed is not None

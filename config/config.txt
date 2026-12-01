@@ -44,6 +44,27 @@ RESNET_EVAL_BATCHNORM_MODE = "eval"
 RESNET_DETERMINISTIC = True
 RESNET_RECORD_SOFTWARE_VERSIONS = True
 RESNET_SAVE_SPLIT_INDICES = True
+
+# Shared fields for the two original clean backbone recipes.
+_BACKBONE_SETTINGS = {
+    name: value for name, value in globals().items() if name.startswith("RESNET_")
+}
+_BASELINE_WEIGHT_DECAY = {"cifar10": 0.0001, "cifar100": 0.0005}
+
+
+def backbone_baseline(dataset):
+    return {
+        **_BACKBONE_SETTINGS,
+        "RESNET_WEIGHT_DECAY": _BASELINE_WEIGHT_DECAY[dataset],
+        "RESNET_LR_MILESTONES": (100, 150),
+        "RESNET_LR_GAMMA": 0.1,
+        "RESNET_LEARNING_RATES": (0.1, 0.01, 0.001),
+        "RESNET_EXIT_HEAD_TRAINING": RESNET_EXIT_HEAD_TRAINING,
+        "RESNET_EXIT_LOCATIONS": None,
+        "RESNET_EXIT_HEAD_ARCHITECTURE": None,
+    }
+
+
 # Retained metadata from the historical Cutout experiments.
 RESNET_CUTOUT_ENABLED = True
 RESNET_CUTOUT_N_HOLES = 1
