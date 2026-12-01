@@ -1,4 +1,4 @@
-"""Build the CIFAR-C report from completed five-checkpoint sweeps (no inference)."""
+"""Build the CIFAR-C report from completed checkpoint sweeps (no inference)."""
 
 import argparse
 import hashlib
@@ -15,18 +15,24 @@ import pandas as pd
 
 from evaluations.gaussian_sweep import CIFAR_C_CORRUPTIONS
 
-EPOCHS = (20, 40, 60, 80, 100)
+from evaluations.plot_accuracy_compute import STYLES
+from models.train_exit_heads import REPORT_THRESHOLDS, VALIDATION_THRESHOLDS
+
+SAMPLED_EPOCHS = (20, 40, 60, 80, 100)
+ALL_EPOCHS = tuple(range(1, 101))
 NAMES = {"cifar10": "CIFAR-10", "cifar100": "CIFAR-100"}
-POLICIES = ("0.50", "0.75", "0.90", "Full depth", "Oracle")
+
 COLORS = ("#28799a", "#c85929", "#835d97", "#475569", "#28826c")
 OUT = Path("results/cifar_c")
 INK = "#183645"
 
 
-def collect(runs):
+def collect(runs, epochs=SAMPLED_EPOCHS):
     rows = []
+    threshold_grid = None
+    allowed = (VALIDATION_THRESHOLDS,) if epochs == ALL_EPOCHS else (REPORT_THRESHOLDS, VALIDATION_THRESHOLDS)
     for dataset, run in zip(NAMES, runs):
-        for epoch in EPOCHS:
+        for epoch in epochs:
             checkpoint = run / "heads" / f"epoch_{epoch:03d}.pt"
             digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
             directory = run / "metrics" / f"epoch_{epoch:03d}_cifar_c_test"
@@ -37,13 +43,16 @@ def collect(runs):
                 r = json.loads(path.read_text())
                 oracle = r["oracle"]
                 measured = r["threshold_metrics"]
+                thresholds = tuple(m["threshold"] for m in measured)
+                if threshold_grid is None:
+                    threshold_grid = thresholds
                 if not (
                     (r["dataset"], r["evaluation"]["epoch"], r["evaluation"]["checkpoint_sha256"])
                     == (dataset, epoch, digest)
                     and (r["corruption"], r["severity"]) == (corruption if severity else None, severity or None)
                     and r["source"] == ("cifar-c" if severity else "clean")
                     and r["split"] == "test" and not r["exclude_test_duplicates"]
-                    and [m["threshold"] for m in measured] == [0.5, 0.75, 0.9]
+                    and thresholds == threshold_grid and thresholds in allowed
                     and all(m["samples"] == 10000 and m["full_depth_accuracy"] == oracle["full_depth_accuracy"]
                             and sum(e["count"] for e in m["exits"].values()) == 10000 for m in [*measured, oracle])
                 ):
@@ -51,12 +60,13 @@ def collect(runs):
                 base = 100 * oracle["full_depth_accuracy"]
                 common = dict(dataset=NAMES[dataset], epoch=epoch, corruption=corruption, severity=severity,
                               samples=10000, full_accuracy_pct=base, source=os.path.relpath(path, OUT))
-                for m, label in zip([*measured, None, oracle], POLICIES):
+                labels = [f"{t:.2f}" for t in thresholds]
+                for m, label in zip([*measured, None, oracle], [*labels, "Full depth", "Oracle"]):
                     accuracy = base if m is None else 100 * (m["oracle_accuracy"] if label == "Oracle" else m["policy_accuracy"])
                     saved = 0 if m is None else 100 * m["estimated_compute_savings_fraction"]
                     early = 0 if m is None else 100 * (1 - m["exits"]["final"]["fraction"])
                     behavior = {}
-                    if label in POLICIES[:3]:
+                    if label in labels:
                         exited = m["early_exit_count"]
                         wrong = m["wrong_early_exit_count"]
                         lost = m["underthinking_count"]
@@ -111,7 +121,7 @@ def overview(pdf, df):
             cell.set_text_props(color="white", weight="bold")
     fig.text(.075, .413, "How to read the results", fontsize=14, weight="bold", color=INK)
     fig.text(.075, .355, "Each entry averages 19 corruptions × 5 severities equally. Clean results are shown separately.\n"
-             "The same 10,000 test image IDs recur across conditions. The five head checkpoints share a backbone.",
+             "The same 10,000 test image IDs recur across conditions. Within each dataset, the head checkpoints share a backbone.",
              fontsize=10.5, linespacing=1.6)
     fig.text(.075, .244, "Change is policy accuracy minus full-depth accuracy on the same images, in percentage points (pp).\n"
              "FLOPs saved estimates arithmetic per image. The oracle uses the true label to take the earliest correct exit.",
@@ -128,7 +138,7 @@ def epoch_figure(pdf, df):
     for ax, dataset in zip(axes, NAMES.values()):
         m = df[(df.dataset == dataset) & (df.severity > 0) & (df.policy == "0.75")].groupby("epoch").mean(numeric_only=True)
         ax.plot(m.flops_saved_pct, m.accuracy_pct, "-o", color=COLORS[1])
-        for epoch, r in m.iterrows():
+        for epoch, r in m.loc[m.index.isin(SAMPLED_EPOCHS)].iterrows():
             offset = (-11, 12) if epoch == 80 else (0, -17) if epoch == 100 else (4, 8)
             ax.annotate(str(epoch), (r.flops_saved_pct, r.accuracy_pct), xytext=offset, textcoords="offset points")
         ax.margins(x=.14, y=.17)
@@ -137,7 +147,7 @@ def epoch_figure(pdf, df):
     fig.text(.09, .112, "Farther right means greater savings. Higher means more correct classifications. Axis ranges differ by dataset.",
              fontsize=10)
     fig.savefig(OUT / "epoch_tradeoff.png", dpi=240)
-    finish(pdf, fig, 2, "Epochs 80 and 100 nearly overlap for CIFAR-10 when averaged across conditions.")
+    finish(pdf, fig, 2, "Each panel includes every selected epoch. Points are connected in training order.")
 
 
 def severity_page(pdf, df, dataset, number):
@@ -145,10 +155,13 @@ def severity_page(pdf, df, dataset, number):
     axes = fig.subplots(1, 2)
     fig.subplots_adjust(left=.09, right=.96, bottom=.24, top=.75, wspace=.32)
     subset = df[(df.dataset == dataset) & (df.epoch == 100)]
+    styles = {f"{threshold:.2f}": style for threshold, style in STYLES.items()
+              if f"{threshold:.2f}" in set(subset.policy)}
+    styles.update({"Full depth": (COLORS[3], "D"), "Oracle": (COLORS[4], "*")})
     for ax, col, title in zip(axes, ["accuracy_pct", "flops_saved_pct"], ["Accuracy (%)", "Estimated FLOPs saved (%)"]):
-        for policy, color in zip(POLICIES, COLORS):
+        for policy, (color, marker) in styles.items():
             m = subset[subset.policy == policy].groupby("severity")[col].mean()
-            ax.plot(m.index, m.values, marker="o", color=color, label=policy,
+            ax.plot(m.index, m.values, marker=marker, color=color, label=policy,
                     linestyle="--" if policy in ("Full depth", "Oracle") else "-")
         ax.set(title=title, xlabel="CIFAR-C severity", xticks=range(6), xticklabels=["Clean", "1", "2", "3", "4", "5"])
         ax.grid(alpha=.2)
@@ -229,7 +242,7 @@ def write_index(df):
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.55rem;border-bottom:1px solid #ddd}
 th{position:sticky;top:0;background:#eaf2f3}input{padding:.6rem;width:23rem;max-width:90%}a{color:#146488}</style>
 <h1>CIFAR-C condition index</h1><p><a href="report.pdf">Read the report</a> · <a href="all_policies.csv">All policy measurements (CSV)</a></p>
-<p>Each row shows threshold 0.75 on 10,000 test images. The raw report contains all three thresholds and the oracle.</p>
+<p>Each row shows threshold 0.75 on 10,000 test images. The CSV and raw report contain every measured threshold and the oracle.</p>
 <label>Filter by dataset, epoch, corruption or severity <input id="q" placeholder="e.g. CIFAR-100 80 shot noise"></label>
 <p id="count" aria-live="polite"></p><table><thead><tr><th>Dataset</th><th>Epoch</th><th>Corruption</th><th>Severity</th>
 <th>Full accuracy %</th><th>Policy accuracy %</th><th>FLOPs saved %</th><th>Source</th></tr></thead><tbody>"""
@@ -245,10 +258,13 @@ document.querySelector('#count').textContent=n+' conditions';} q.oninput=update;
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=Path, nargs=2, metavar=("CIFAR10", "CIFAR100"), default=[
-        Path("checkpoints/cifar10/seed42-5070ti-wd1e-4-head-curves"),
-        Path("checkpoints/cifar100/seed42-5070ti-wd5e-4-head-curves")])
+        Path("checkpoints/cifar10/cifar-10-final-linear-mlp-heads"),
+        Path("checkpoints/cifar100/cifar-100-final-linear-mlp-heads")])
+    parser.add_argument("--epochs", choices=("all", "sampled"), default="all",
+                        help="Use all 100 epochs, or select the five intervals used in the archived report.")
     args = parser.parse_args()
-    df = collect(args.runs)
+    epochs = ALL_EPOCHS if args.epochs == "all" else SAMPLED_EPOCHS
+    df = collect(args.runs, epochs)
     OUT.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUT / "all_policies.csv", index=False, float_format="%.6f")
     write_index(df)
