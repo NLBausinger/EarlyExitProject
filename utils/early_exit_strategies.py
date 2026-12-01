@@ -45,7 +45,7 @@ class Policy:
             object.__setattr__(self, "patience", streak)
             return
 
-        if self.strategy not in ("confidence", "e2cm", "nearest_neighbor"):
+        if self.strategy not in ("confidence", "hybrid", "e2cm", "nearest_neighbor"):
             raise ValueError(f"Unknown early-exit strategy: {self.strategy!r}.")
         if self.patience is not None:
             raise ValueError("Only the patience strategy accepts a streak length.")
@@ -60,7 +60,7 @@ class Policy:
             threshold = tuple(probability(value) for value in self.threshold)
         else:
             threshold = probability(self.threshold)
-        if self.strategy == "confidence" and threshold == 0:
+        if self.strategy in ("confidence", "hybrid") and threshold == 0:
             raise ValueError("Confidence thresholds must be in (0, 1].")
         object.__setattr__(self, "threshold", threshold)
 
@@ -89,6 +89,12 @@ def select_exits(policy, predictions, scores=None):
         raise ValueError("Policy scores must be finite and match the prediction matrix.")
     if isinstance(policy.threshold, tuple) and len(policy.threshold) != exits:
         raise ValueError("E2CM needs one threshold per intermediate exit.")
+    if policy.strategy == "hybrid":
+        if exits != 2:
+            raise ValueError("Hybrid routing requires exactly two intermediate heads.")
+        # A confident first head stops immediately. Otherwise both heads must agree.
+        fallback = np.where(predictions[:, 0] == predictions[:, 1], 1, 2)
+        return np.where(scores[:, 0] >= policy.threshold, 0, fallback).astype(np.int32)
     if not exits:
         return np.full(samples, exits, dtype=np.int32)
     if policy.strategy == "confidence":

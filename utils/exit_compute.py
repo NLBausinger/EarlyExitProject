@@ -74,7 +74,7 @@ def compute_profile(model, strategy, *, reference_count=None, k=None, bank=None)
     for nearest-neighbor reference counts when it supplies the training size.
     """
     strategy = {"e2mc": "e2cm", "nearest_neighbor": "nn"}.get(strategy, strategy)
-    if strategy not in {"confidence", "patience", "e2cm", "nn", "oracle"}:
+    if strategy not in {"confidence", "hybrid", "patience", "e2cm", "nn", "oracle"}:
         raise ValueError(f"Unsupported strategy: {strategy}")
     if reference_count is None and bank is not None:
         reference_count = bank.reference_count
@@ -128,7 +128,10 @@ def compute_profile(model, strategy, *, reference_count=None, k=None, bank=None)
         else:
             predictor += _classifier_cost(classifier)
             decision = final_classes - 1
-            if strategy == "confidence":
+            if strategy == "hybrid":
+                # Exit 1 uses softmax confidence. Exit 2 compares its argmax with exit 1.
+                decision = _softmax_decision_cost(final_classes) if index == 0 else final_classes
+            elif strategy == "confidence":
                 decision = _softmax_decision_cost(final_classes)
             elif strategy == "patience" and index > 0:
                 decision += 3  # Prediction agreement, possible increment, and threshold.

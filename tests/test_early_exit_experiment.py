@@ -54,6 +54,25 @@ class ExperimentDataTests(unittest.TestCase):
 
 
 class ExperimentRecordsTests(unittest.TestCase):
+    def test_checkpoint_condition_names_resume_and_export(self):
+        manifest = {"specification": {"epoch": 20}}
+        row = {"dataset": "cifar10", "variant": "gaussian_noise_1", "noise_type": "gaussian_noise",
+               "noise_severity": 1, "strategy": "patience", "strategy_hyperparameters": "{}"}
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            records = RunRecords(root, manifest, named_conditions=True)
+            records.commit("cifar10", row["variant"], "ordered", [row], {"labels": np.arange(2)})
+            self.assertTrue((root / "gaussian_noise_1.json").is_file())
+            arrays = root / "predictions" / "gaussian_noise_1.npz"
+            self.assertTrue(arrays.is_file())
+            resumed = RunRecords(root, manifest, named_conditions=True)
+            self.assertTrue(resumed.completed("cifar10", row["variant"], "ordered"))
+            resumed.export_summary()
+            with (root / "summary.csv").open(newline="") as stream:
+                self.assertEqual([item["variant"] for item in csv.DictReader(stream)], [row["variant"]])
+            with self.assertRaises(ValueError):
+                resumed.record_paths("cifar10", "../clean")
+
     def test_variant_commit_resume_and_input_identity(self):
         metadata = {"specification": {"strategy": "confidence"}}
         rows = [{"dataset": "cifar10", "variant": "official_clean", "noise_type": "clean",
