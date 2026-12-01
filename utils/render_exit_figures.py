@@ -282,9 +282,9 @@ def head_figures(head_reports, output):
     paths = []
     for dataset, entries in series.items():
         figure = Figure(f"{LABELS.get(dataset, dataset)} · Clean per-head accuracy",
-                        "Official test set. All 82 intermediate classifiers are shown.", single=True)
+                        "Official test set. Each point represents one intermediate classifier.", single=True)
         point = figure.panel((0, 0), "Linear and nonlinear exit heads", "Intermediate exit position",
-                             "Top-1 accuracy (%)", (0, 85), (0, 1), y_percent=True, single=True)
+                             "Top-1 accuracy (%)", (0, max(i for _, values in entries for i, _ in values) + 1), (0, 1), y_percent=True, single=True)
         colors = {"linear": COLORS["confidence"], "mlp": COLORS["nearest_neighbor"]}
         for arch, values in entries:
             figure.points(values, point, colors.get(arch, "#424d58"),

@@ -6,7 +6,7 @@ import torch
 from torch import nn
 from torch.utils.data import TensorDataset
 
-from models.resnet56 import ARCHITECTURE_SETTINGS, ResNet56
+from models.resnet56 import ARCHITECTURE_SETTINGS, DEFAULT_CONFIG, STAGE_EXIT_IDS, Cutout, ResNet56, load_config
 from utils.eval_model import load_model
 from utils.train_exit_heads import (
     PackedExitClassifiers,
@@ -43,6 +43,31 @@ class ExitHeadTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         torch.set_num_threads(cls.previous_threads)
+
+    def test_rerun_checkpoint_has_only_two_intermediate_heads(self):
+        config = load_config(DEFAULT_CONFIG)
+        model = ResNet56(10, exit_ids=config["RESNET_EXIT_LOCATIONS"]).eval()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "backbone.pt"
+            torch.save(checkpoint_for(model), path)
+            restored, _, _, _ = load_model(path, "cpu")
+        self.assertEqual(list(restored.exit_heads), list(STAGE_EXIT_IDS))
+        final, exits, features = restored.forward_with_features(torch.rand(2, 3, 32, 32))
+        self.assertEqual(list(exits), list(STAGE_EXIT_IDS))
+        self.assertEqual([t.shape[1] for t in features.values()], [16, 32])
+        self.assertEqual(final.shape, (2, 10))
+
+    def test_rerun_cutout_is_one_shared_eight_pixel_square(self):
+        config = load_config(DEFAULT_CONFIG)
+        self.assertTrue(config["RESNET_CUTOUT_ENABLED"])
+        cutout = Cutout(config["RESNET_CUTOUT_LENGTH"], config["RESNET_CUTOUT_N_HOLES"])
+        image = torch.ones(3, 32, 32)
+        masked = cutout(image)
+        coords = (masked[0] == 0).nonzero()
+        self.assertEqual(len(coords), 64)
+        self.assertEqual((coords.max(0).values - coords.min(0).values + 1).tolist(), [8, 8])
+        self.assertTrue(torch.equal(masked, masked[0].expand_as(masked)))
+        self.assertTrue(torch.all(image == 1))
 
     def test_legacy_forward_and_ordered_pooled_features(self):
         images = torch.rand(2, 3, 32, 32)

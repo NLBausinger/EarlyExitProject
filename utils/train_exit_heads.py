@@ -1,4 +1,4 @@
-"""Train the 82 intermediate classifiers of a frozen CIFAR ResNet-56.
+"""Train the configured intermediate classifiers of a frozen CIFAR ResNet-56.
 
 Run from the repository root:
     python -m utils.train_exit_heads --model checkpoints/NAME.pt --device directml --architecture mlp
@@ -25,6 +25,7 @@ from torch.utils.data import DataLoader, Subset, TensorDataset
 from torchvision import datasets, transforms
 
 from models.resnet56 import DEFAULT_CONFIG, ResNet56, seed_worker
+from utils.cifar_paths import cifar_root
 from utils.eval_model import choose_device, load_model
 
 
@@ -32,6 +33,7 @@ def initialize_exit_heads(source_model, source, architecture, hidden_multiplier)
     model = ResNet56(
         source_model.final_head.classifier.out_features,
         pooling_mode=source["config"]["RESNET_TRAINING_POOLING_MODE"],
+        exit_ids=source_model.exit_ids,
         exit_head_architecture=architecture,
         exit_head_hidden_multiplier=hidden_multiplier,
     )
@@ -243,8 +245,6 @@ def main():
     source_model, source, dataset_name, _ = load_model(args.model, "cpu")
     if source.get("exit_heads_trained", False):
         raise ValueError("Source checkpoint already has trained heads; use an untrained source.")
-    if len(source.get("exit_ids", [])) != 82:
-        raise ValueError("Expected a checkpoint with exactly 82 intermediate heads.")
 
     seed = args.seed if args.seed is not None else int(source.get("seed", 42))
     random.seed(seed)
@@ -291,13 +291,13 @@ def main():
     ])
     # The same deterministic preprocessing is used for every feature cache.
     train_data = dataset_cls(
-        root=str(args.data_root), train=True, download=args.download,
+        root=str(cifar_root(args.data_root, dataset_name)), train=True, download=args.download,
         transform=transform,
     )
     if source.get("class_names") != list(train_data.classes):
         raise ValueError("Checkpoint class ordering does not match CIFAR dataset.")
     test_data = dataset_cls(
-        root=str(args.data_root), train=False, download=args.download,
+        root=str(cifar_root(args.data_root, dataset_name)), train=False, download=args.download,
         transform=transform,
     )
     print(f"Source: {args.model}", flush=True)

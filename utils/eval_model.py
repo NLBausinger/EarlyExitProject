@@ -15,7 +15,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 
-from models.resnet56 import ARCHITECTURE_SETTINGS, ResNet56
+from models.resnet56 import ALL_EXIT_IDS, ARCHITECTURE_SETTINGS, ResNet56
 from utils.cifar_paths import cifar_root
 
 
@@ -86,6 +86,7 @@ def load_model(checkpoint_path, device):
     model = ResNet56(
         num_classes=num_classes,
         pooling_mode=config["RESNET_TRAINING_POOLING_MODE"],
+        exit_ids=checkpoint.get("exit_ids", ALL_EXIT_IDS),
         exit_head_architecture=architecture,
         exit_head_hidden_multiplier=checkpoint.get("exit_head_hidden_multiplier", 1.0),
     )

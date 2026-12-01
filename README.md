@@ -12,7 +12,7 @@ compute, and exit behavior for CIFAR-10 and CIFAR-100 ResNet-56 models.
 
 ## CIFAR-C two-exit study
 
-[Results report](results/cifar_c/report.pdf) · [Condition index](results/cifar_c/index.html)
+[Archived results report](archive/pre-config-rerun/results/cifar_c/report.pdf) · [Archived condition index](archive/pre-config-rerun/results/cifar_c/index.html)
 
 ## Directories
 
@@ -22,6 +22,10 @@ compute, and exit behavior for CIFAR-10 and CIFAR-100 ResNet-56 models.
 - [research/](research/README.md): reading list and PyTorch references.
 
 Start with MNIST 0 versus 1 as a learning exercise; research targets are CIFAR-10 and CIFAR-100. Evaluate compute savings above a stipulated, revisitable minimum accuracy, confidence across exits, and confusion matrices as noise increases.
+
+## Current rerun
+
+The default configuration trains a ResNet-56 with two intermediate classifiers (the outputs of stages 1 and 2) and one final classifier. On CIFAR-10 and CIFAR-100, backbone training uses random crop, horizontal flip, and one randomly positioned 8×8 Cutout square per image. The square is filled with the training-set channel means. Validation, testing, and frozen-head training use clean preprocessing. Use the default configuration for the rerun. The baseline recipes below reproduce the historical settings.
 
 ## Backbone training configs
 
@@ -82,7 +86,7 @@ Each training run lives under `checkpoints/<dataset>/<run>/`. A baseline run has
 
 Baseline training uses `--model-name` as the run folder name by default. For exit-head training, choose the run and checkpoint path with `--output-model`. Reuse that checkpoint for each threshold and noise condition.
 
-The [reference two-exit checkpoint](checkpoints/cifar10/seed42-5070ti-two-exits/two_exits.pt) reproduces the preliminary CIFAR-10 results.
+The [reference two-exit checkpoint](archive/pre-config-rerun/checkpoints/cifar10/seed42-5070ti-two-exits/two_exits.pt) reproduces the preliminary CIFAR-10 results.
 
 The first command loads the saved CIFAR-10 baseline, trains only the two exit heads for 10 epochs, and evaluates the confidence policy on the original validation split. The policy chooses the first head whose highest softmax probability meets the threshold, with the final classifier as the fallback. `--device cuda` uses the GPU and `--workers 4` uses four CPU processes to prepare batches.
 
@@ -156,14 +160,14 @@ Head training also writes `metrics/two_exits_validation_oracle_metrics.json`. Ea
 
 ## Training the nonlinear heads
 
-Run from the repository root in PowerShell. These commands train 82 MLP heads
+Run from the repository root in PowerShell. These archived examples train 82 MLP heads
 per checkpoint on its saved training split and select heads on its saved
 validation split. The default hidden width is the channel width of each tap.
 DirectML extracts frozen features and the trainer optimizes heads on the CPU.
 
 ```powershell
-.\.venv-directml\Scripts\python.exe -B -m utils.train_exit_heads --model checkpoints/cifar10/seed42-original-backbone/backbone.pt --device directml --architecture mlp
-.\.venv-directml\Scripts\python.exe -B -m utils.train_exit_heads --model checkpoints/cifar100_resnet56_diagnostics_seed42_directml.pt --device directml --architecture mlp
+.\.venv-directml\Scripts\python.exe -B -m utils.train_exit_heads --model archive/pre-config-rerun/checkpoints/cifar10/seed42-original-backbone/backbone.pt --device directml --architecture mlp
+.\.venv-directml\Scripts\python.exe -B -m utils.train_exit_heads --model archive/pre-config-rerun/checkpoints/cifar100/seed42-directml-diagnostics/cifar100_resnet56_diagnostics_seed42_directml.pt --device directml --architecture mlp
 ```
 
 

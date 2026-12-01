@@ -6,6 +6,8 @@ from math import ceil, log2
 import numpy as np
 from torch import nn
 
+from models.resnet56 import ALL_EXIT_IDS
+
 
 CONVENTION = (
     "Scalar operation equivalents, with two operations per convolution or linear MAC. "
@@ -100,13 +102,17 @@ def compute_profile(model, strategy, *, reference_count=None, k=None, bank=None)
         convolution_macs.extend((first_macs, second_macs, second_macs))
         feature_sizes.extend((values, values, values))
 
-    if len(feature_sizes) != len(model.exit_ids):
-        raise ValueError("Model exit order does not match the ResNet-56 compute profile.")
 
     final_classes = model.final_head.classifier.out_features
     # A global mean costs H*W-1 adds and one division for each channel.
     final_classifier_cost = feature_sizes[-1] + _classifier_cost(model.final_head.classifier) + final_classes - 1
     total_baseline = backbone_costs[-1] + final_classifier_cost
+    # Only registered heads incur policy overhead; the final path still traverses every block.
+    final_backbone_cost, final_macs = backbone_costs[-1], convolution_macs[-1]
+    sites = [ALL_EXIT_IDS.index(name) for name in model.exit_ids]
+    backbone_costs = [backbone_costs[i] for i in sites]
+    convolution_macs = [convolution_macs[i] for i in sites]
+    feature_sizes = [feature_sizes[i] for i in sites]
     predictor_costs, decision_costs = [], []
     for index, (exit_id, elements) in enumerate(zip(model.exit_ids, feature_sizes)):
         head = model.exit_heads[exit_id]
@@ -136,7 +142,7 @@ def compute_profile(model, strategy, *, reference_count=None, k=None, bank=None)
         predictor_costs.append(predictor)
         decision_costs.append(decision)
 
-    backbone_costs = np.asarray([*backbone_costs, backbone_costs[-1]], dtype=np.int64)
+    backbone_costs = np.asarray([*backbone_costs, final_backbone_cost], dtype=np.int64)
     predictor_costs = np.asarray([*predictor_costs, 0], dtype=np.int64)
     decision_costs = np.asarray([*decision_costs, 0], dtype=np.int64)
     overheads = np.cumsum(predictor_costs + decision_costs)
@@ -156,7 +162,7 @@ def compute_profile(model, strategy, *, reference_count=None, k=None, bank=None)
         predictor_costs=predictor_costs,
         decision_costs=decision_costs,
         overheads=overheads,
-        backbone_conv_macs=np.asarray([*convolution_macs, convolution_macs[-1]], dtype=np.int64),
+        backbone_conv_macs=np.asarray([*convolution_macs, final_macs], dtype=np.int64),
         final_classifier_cost=final_classifier_cost,
         total_baseline=total_baseline,
         convention=convention,
