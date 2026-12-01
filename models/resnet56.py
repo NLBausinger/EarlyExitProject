@@ -24,6 +24,35 @@ from utils.cifar_paths import cifar_root
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "config" / "config.txt"
 
 
+BLOCK_TAPS = ("first", "second", "output")
+ALL_EXIT_IDS = ("stem",) + tuple(
+    f"stage{stage}_block{block}_{tap}"
+    for stage in (1, 2, 3) for block in range(1, 10) for tap in BLOCK_TAPS
+)
+STAGE_EXIT_IDS = ("stage1_block9_output", "stage2_block9_output")
+
+
+class Cutout:
+    """Mask full squares at uniformly sampled positions on a normalized training image."""
+
+    def __init__(self, length, holes):
+        if type(length) is not int or not 1 <= length <= 32:
+            raise ValueError("Cutout length must be an integer between 1 and 32.")
+        if type(holes) is not int or holes < 1:
+            raise ValueError("Cutout needs at least one hole.")
+        self.length = length
+        self.holes = holes
+
+    def __call__(self, image):
+        masked = image.clone()
+        height, width = image.shape[-2:]
+        for _ in range(self.holes):
+            y = torch.randint(height - self.length + 1, ()).item()
+            x = torch.randint(width - self.length + 1, ()).item()
+            masked[:, y:y + self.length, x:x + self.length] = 0
+        return masked
+
+
 class ExitHead(nn.Module):
     def __init__(self, channels, num_classes, hidden_width=None):
         super().__init__()
@@ -95,7 +124,7 @@ class ResidualBlock(nn.Module):
 class ResNet56(nn.Module):
     def __init__(
         self, num_classes, pooling_mode="AVERAGE", *,
-        exit_head_architecture="linear", exit_head_hidden_multiplier=1.0,
+        exit_head_architecture="linear", exit_head_hidden_multiplier=1.0, exit_ids=ALL_EXIT_IDS,
     ):
         super().__init__()
 
@@ -134,10 +163,12 @@ class ResNet56(nn.Module):
             nn.ReLU(),
         )
         self.blocks = nn.ModuleList()
-        self.exit_heads = nn.ModuleDict({
-            "stem": make_exit_head(16)
-        })
-        self.exit_ids = ["stem"]
+        if tuple(exit_ids) not in (STAGE_EXIT_IDS, ALL_EXIT_IDS):
+            raise ValueError("Checkpoint exit order or locations do not match a supported layout.")
+        self.exit_ids = list(exit_ids)
+        self.exit_heads = nn.ModuleDict()
+        if "stem" in self.exit_ids:
+            self.exit_heads["stem"] = make_exit_head(16)
 
         in_channels = 16
         for stage, out_channels in enumerate((16, 32, 64), start=1):
@@ -148,12 +179,12 @@ class ResNet56(nn.Module):
                 self.blocks.append(
                     ResidualBlock(in_channels, out_channels, stride)
                 )
-                for location in ("first", "second", "output"):
+                for location in BLOCK_TAPS:
                     exit_id = (
                         f"stage{stage}_block{block_number}_{location}"
                     )
-                    self.exit_ids.append(exit_id)
-                    self.exit_heads[exit_id] = make_exit_head(out_channels)
+                    if exit_id in self.exit_ids:
+                        self.exit_heads[exit_id] = make_exit_head(out_channels)
                 in_channels = out_channels
 
         self.final_head = ExitHead(64, num_classes)
@@ -193,15 +224,16 @@ class ResNet56(nn.Module):
             else:
                 exits[exit_id] = head(feature_map)
 
-        if collect:
+        if collect and "stem" in self.exit_heads:
             collect_exit("stem", x)
 
         for index, block in enumerate(self.blocks):
             x, features = block(x)
             if collect:
                 start = 1 + 3 * index
-                for exit_id, feature_map in zip(self.exit_ids[start:start + 3], features):
-                    collect_exit(exit_id, feature_map)
+                for exit_id, feature_map in zip(ALL_EXIT_IDS[start:start + 3], features):
+                    if exit_id in self.exit_heads:
+                        collect_exit(exit_id, feature_map)
 
         return self.final_head(x), exits, pooled_features
 
@@ -525,7 +557,7 @@ def train_and_save():
     if not np.isfinite(std).all() or (std <= 0).any():
         raise ValueError("Invalid training-split normalization statistics.")
 
-    train_transform = transforms.Compose([
+    train_steps = [
         transforms.RandomCrop(
             32, padding=config["RESNET_RANDOM_CROP_PADDING"]
         ),
@@ -534,7 +566,10 @@ def train_and_save():
         ),
         transforms.ToTensor(),
         transforms.Normalize(mean.tolist(), std.tolist()),
-    ])
+    ]
+    if config.get("RESNET_CUTOUT_ENABLED", False):
+        train_steps.append(Cutout(config["RESNET_CUTOUT_LENGTH"], config["RESNET_CUTOUT_N_HOLES"]))
+    train_transform = transforms.Compose(train_steps)
     validation_transform = transforms.Compose([
         transforms.ToTensor(),
         transforms.Normalize(mean.tolist(), std.tolist()),
@@ -576,6 +611,7 @@ def train_and_save():
     model = ResNet56(
         num_classes,
         pooling_mode=config["RESNET_TRAINING_POOLING_MODE"],
+        exit_ids=config.get("RESNET_EXIT_LOCATIONS") or ALL_EXIT_IDS,
     ).to(device)
     model.train_backbone()
 
