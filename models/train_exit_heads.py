@@ -24,9 +24,8 @@ from models.resnet56 import save_checkpoint
 from utils.eval_model import load_model
 
 
-# The denser grid is scored on clean validation. CIFAR-C uses the reporting thresholds.
 VALIDATION_THRESHOLDS = (0.50, 0.60, 0.70, 0.75, 0.80, 0.90, 0.95, 0.99)
-REPORT_THRESHOLDS = (0.50, 0.75, 0.90)
+REPORT_THRESHOLDS = (0.50, 0.75, 0.90)  # Archived CIFAR-C reports
 
 
 def source_version():

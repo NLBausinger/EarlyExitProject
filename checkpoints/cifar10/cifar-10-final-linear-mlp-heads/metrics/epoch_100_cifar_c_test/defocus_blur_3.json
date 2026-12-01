@@ -1,0 +1,392 @@
+{
+  "dataset": "cifar10",
+  "checkpoint": "heads/epoch_100.pt",
+  "split": "test",
+  "source": "cifar-c",
+  "corruption": "defocus_blur",
+  "severity": 3,
+  "exclude_test_duplicates": false,
+  "evaluation": {
+    "checkpoint_sha256": "78b90d064257c664be19ddd0a3e4964445112d7ede4a20d85c7937e01f21d44a",
+    "epoch": 100,
+    "thresholds": [
+      0.5,
+      0.6,
+      0.7,
+      0.75,
+      0.8,
+      0.9,
+      0.95,
+      0.99
+    ],
+    "code_files": {
+      "models/train_exit_heads.py": "0eb05a8152549b60db3f8730ea455117ae00b023190f394348c5ecb232c22007",
+      "models/resnet56.py": "06f9ce6e61c9674adf89746bc78fbb3f4fd335320292341db735231eff6ba667",
+      "evaluations/compute_metrics.py": "c889e10f988a0cb61be304a67943c75e9bc1b49a007f31cbdadbc3ba1cb31346",
+      "evaluations/oracleMetrics.py": "7569f160d9674f8e4464454ac215fe666895c84b9137f9005dbb6f22152893b9",
+      "evaluations/evaluation_data.py": "70d79e22680aaf708b38bdff08dc3c5a0fceab8d907498682ffa4aa99e8208cd",
+      "utils/eval_model.py": "75874153a041d175e27e9ec6574166ed0f63f7e016692be6282309decdbafa82",
+      "utils/cifar_paths.py": "213927e29c2152327851d9a960e85ad9ca0b122fe17032f04ee2c5ad5430d393",
+      "evaluations/gaussian_sweep.py": "45533f550f9a607dd18fe5483f4dc1c942487618d082637495644ecfcdeb618d"
+    }
+  },
+  "git_commit": "ebd24002605ba82cba9c12f74299bf0637e78a22",
+  "threshold_metrics": [
+    {
+      "threshold": 0.5,
+      "early_exit_count": 7069,
+      "wrong_early_exit_count": 3337,
+      "early_exit_error_fraction": 0.47206111189701516,
+      "samples": 10000,
+      "exits": {
+        "stage1_block9_output": {
+          "count": 2069,
+          "fraction": 0.2069,
+          "head_accuracy": 0.2614,
+          "wrong_routed_count": 1145,
+          "routed_error_fraction": 0.5534074432092798,
+          "estimated_path_flops": 43696288
+        },
+        "stage2_block9_output": {
+          "count": 5000,
+          "fraction": 0.5,
+          "head_accuracy": 0.4918,
+          "wrong_routed_count": 2192,
+          "routed_error_fraction": 0.4384,
+          "estimated_path_flops": 85362144
+        },
+        "final": {
+          "count": 2931,
+          "fraction": 0.2931,
+          "head_accuracy": 0.8677,
+          "wrong_routed_count": 432,
+          "routed_error_fraction": 0.1473899692937564,
+          "estimated_path_flops": 126838880
+        }
+      },
+      "estimated_full_depth_flops": 126812800,
+      "estimated_average_policy_flops": 88898309.7152,
+      "estimated_compute_savings_fraction": 0.2989799948017865,
+      "full_depth_accuracy": 0.8677,
+      "policy_accuracy": 0.6231,
+      "accuracy_delta_percentage_points": -24.460000000000004,
+      "underthinking_count": 2635,
+      "overthinking_count": 428
+    },
+    {
+      "threshold": 0.6,
+      "early_exit_count": 5062,
+      "wrong_early_exit_count": 1887,
+      "early_exit_error_fraction": 0.37277755827736075,
+      "samples": 10000,
+      "exits": {
+        "stage1_block9_output": {
+          "count": 719,
+          "fraction": 0.0719,
+          "head_accuracy": 0.2614,
+          "wrong_routed_count": 295,
+          "routed_error_fraction": 0.4102920723226704,
+          "estimated_path_flops": 43696288
+        },
+        "stage2_block9_output": {
+          "count": 4343,
+          "fraction": 0.4343,
+          "head_accuracy": 0.4918,
+          "wrong_routed_count": 1592,
+          "routed_error_fraction": 0.36656688924706426,
+          "estimated_path_flops": 85362144
+        },
+        "final": {
+          "count": 4938,
+          "fraction": 0.4938,
+          "head_accuracy": 0.8677,
+          "wrong_routed_count": 769,
+          "routed_error_fraction": 0.15573106520858648,
+          "estimated_path_flops": 126838880
+        }
+      },
+      "estimated_full_depth_flops": 126812800,
+      "estimated_average_policy_flops": 102847581.1904,
+      "estimated_compute_savings_fraction": 0.1889810713871155,
+      "full_depth_accuracy": 0.8677,
+      "policy_accuracy": 0.7344,
+      "accuracy_delta_percentage_points": -13.329999999999998,
+      "underthinking_count": 1453,
+      "overthinking_count": 464
+    },
+    {
+      "threshold": 0.7,
+      "early_exit_count": 3333,
+      "wrong_early_exit_count": 960,
+      "early_exit_error_fraction": 0.28802880288028804,
+      "samples": 10000,
+      "exits": {
+        "stage1_block9_output": {
+          "count": 204,
+          "fraction": 0.0204,
+          "head_accuracy": 0.2614,
+          "wrong_routed_count": 54,
+          "routed_error_fraction": 0.2647058823529412,
+          "estimated_path_flops": 43696288
+        },
+        "stage2_block9_output": {
+          "count": 3129,
+          "fraction": 0.3129,
+          "head_accuracy": 0.4918,
+          "wrong_routed_count": 906,
+          "routed_error_fraction": 0.28954937679769893,
+          "estimated_path_flops": 85362144
+        },
+        "final": {
+          "count": 6667,
+          "fraction": 0.6667,
+          "head_accuracy": 0.8677,
+          "wrong_routed_count": 1015,
+          "routed_error_fraction": 0.15224238788060596,
+          "estimated_path_flops": 126838880
+        }
+      },
+      "estimated_full_depth_flops": 126812800,
+      "estimated_average_policy_flops": 112164700.4288,
+      "estimated_compute_savings_fraction": 0.1155096297156123,
+      "full_depth_accuracy": 0.8677,
+      "policy_accuracy": 0.8025,
+      "accuracy_delta_percentage_points": -6.520000000000003,
+      "underthinking_count": 717,
+      "overthinking_count": 452
+    },
+    {
+      "threshold": 0.75,
+      "early_exit_count": 2634,
+      "wrong_early_exit_count": 656,
+      "early_exit_error_fraction": 0.24905087319665908,
+      "samples": 10000,
+      "exits": {
+        "stage1_block9_output": {
+          "count": 101,
+          "fraction": 0.0101,
+          "head_accuracy": 0.2614,
+          "wrong_routed_count": 22,
+          "routed_error_fraction": 0.21782178217821782,
+          "estimated_path_flops": 43696288
+        },
+        "stage2_block9_output": {
+          "count": 2533,
+          "fraction": 0.2533,
+          "head_accuracy": 0.4918,
+          "wrong_routed_count": 634,
+          "routed_error_fraction": 0.2502960915909988,
+          "estimated_path_flops": 85362144
+        },
+        "final": {
+          "count": 7366,
+          "fraction": 0.7366,
+          "head_accuracy": 0.8677,
+          "wrong_routed_count": 1103,
+          "routed_error_fraction": 0.14974205810480587,
+          "estimated_path_flops": 126838880
+        }
+      },
+      "estimated_full_depth_flops": 126812800,
+      "estimated_average_policy_flops": 115493082.592,
+      "estimated_compute_savings_fraction": 0.08926320850892033,
+      "full_depth_accuracy": 0.8677,
+      "policy_accuracy": 0.8241,
+      "accuracy_delta_percentage_points": -4.359999999999998,
+      "underthinking_count": 489,
+      "overthinking_count": 429
+    },
+    {
+      "threshold": 0.8,
+      "early_exit_count": 1992,
+      "wrong_early_exit_count": 423,
+      "early_exit_error_fraction": 0.21234939759036145,
+      "samples": 10000,
+      "exits": {
+        "stage1_block9_output": {
+          "count": 29,
+          "fraction": 0.0029,
+          "head_accuracy": 0.2614,
+          "wrong_routed_count": 3,
+          "routed_error_fraction": 0.10344827586206896,
+          "estimated_path_flops": 43696288
+        },
+        "stage2_block9_output": {
+          "count": 1963,
+          "fraction": 0.1963,
+          "head_accuracy": 0.4918,
+          "wrong_routed_count": 420,
+          "routed_error_fraction": 0.21395822720326033,
+          "estimated_path_flops": 85362144
+        },
+        "final": {
+          "count": 8008,
+          "fraction": 0.8008,
+          "head_accuracy": 0.8677,
+          "wrong_routed_count": 1177,
+          "routed_error_fraction": 0.14697802197802198,
+          "estimated_path_flops": 126838880
+        }
+      },
+      "estimated_full_depth_flops": 126812800,
+      "estimated_average_policy_flops": 118455883.2064,
+      "estimated_compute_savings_fraction": 0.06589963153246359,
+      "full_depth_accuracy": 0.8677,
+      "policy_accuracy": 0.84,
+      "accuracy_delta_percentage_points": -2.770000000000006,
+      "underthinking_count": 313,
+      "overthinking_count": 416
+    },
+    {
+      "threshold": 0.9,
+      "early_exit_count": 800,
+      "wrong_early_exit_count": 108,
+      "early_exit_error_fraction": 0.135,
+      "samples": 10000,
+      "exits": {
+        "stage1_block9_output": {
+          "count": 0,
+          "fraction": 0.0,
+          "head_accuracy": 0.2614,
+          "wrong_routed_count": 0,
+          "routed_error_fraction": null,
+          "estimated_path_flops": 43696288
+        },
+        "stage2_block9_output": {
+          "count": 800,
+          "fraction": 0.08,
+          "head_accuracy": 0.4918,
+          "wrong_routed_count": 108,
+          "routed_error_fraction": 0.135,
+          "estimated_path_flops": 85362144
+        },
+        "final": {
+          "count": 9200,
+          "fraction": 0.92,
+          "head_accuracy": 0.8677,
+          "wrong_routed_count": 1288,
+          "routed_error_fraction": 0.14,
+          "estimated_path_flops": 126838880
+        }
+      },
+      "estimated_full_depth_flops": 126812800,
+      "estimated_average_policy_flops": 123520741.12,
+      "estimated_compute_savings_fraction": 0.02595998889701978,
+      "full_depth_accuracy": 0.8677,
+      "policy_accuracy": 0.8604,
+      "accuracy_delta_percentage_points": -0.7299999999999973,
+      "underthinking_count": 85,
+      "overthinking_count": 407
+    },
+    {
+      "threshold": 0.95,
+      "early_exit_count": 313,
+      "wrong_early_exit_count": 30,
+      "early_exit_error_fraction": 0.09584664536741214,
+      "samples": 10000,
+      "exits": {
+        "stage1_block9_output": {
+          "count": 0,
+          "fraction": 0.0,
+          "head_accuracy": 0.2614,
+          "wrong_routed_count": 0,
+          "routed_error_fraction": null,
+          "estimated_path_flops": 43696288
+        },
+        "stage2_block9_output": {
+          "count": 313,
+          "fraction": 0.0313,
+          "head_accuracy": 0.4918,
+          "wrong_routed_count": 30,
+          "routed_error_fraction": 0.09584664536741214,
+          "estimated_path_flops": 85362144
+        },
+        "final": {
+          "count": 9687,
+          "fraction": 0.9687,
+          "head_accuracy": 0.8677,
+          "wrong_routed_count": 1309,
+          "routed_error_fraction": 0.13512955507381025,
+          "estimated_path_flops": 126838880
+        }
+      },
+      "estimated_full_depth_flops": 126812800,
+      "estimated_average_policy_flops": 125540658.1632,
+      "estimated_compute_savings_fraction": 0.010031651669232033,
+      "full_depth_accuracy": 0.8677,
+      "policy_accuracy": 0.8661,
+      "accuracy_delta_percentage_points": -0.16000000000000458,
+      "underthinking_count": 22,
+      "overthinking_count": 402
+    },
+    {
+      "threshold": 0.99,
+      "early_exit_count": 21,
+      "wrong_early_exit_count": 2,
+      "early_exit_error_fraction": 0.09523809523809523,
+      "samples": 10000,
+      "exits": {
+        "stage1_block9_output": {
+          "count": 0,
+          "fraction": 0.0,
+          "head_accuracy": 0.2614,
+          "wrong_routed_count": 0,
+          "routed_error_fraction": null,
+          "estimated_path_flops": 43696288
+        },
+        "stage2_block9_output": {
+          "count": 21,
+          "fraction": 0.0021,
+          "head_accuracy": 0.4918,
+          "wrong_routed_count": 2,
+          "routed_error_fraction": 0.09523809523809523,
+          "estimated_path_flops": 85362144
+        },
+        "final": {
+          "count": 9979,
+          "fraction": 0.9979,
+          "head_accuracy": 0.8677,
+          "wrong_routed_count": 1322,
+          "routed_error_fraction": 0.13247820422888065,
+          "estimated_path_flops": 126838880
+        }
+      },
+      "estimated_full_depth_flops": 126812800,
+      "estimated_average_policy_flops": 126751778.8544,
+      "estimated_compute_savings_fraction": 0.0004811907441520935,
+      "full_depth_accuracy": 0.8677,
+      "policy_accuracy": 0.8676,
+      "accuracy_delta_percentage_points": -0.009999999999998899,
+      "underthinking_count": 1,
+      "overthinking_count": 406
+    }
+  ],
+  "oracle": {
+    "policy": "earliest_correct_oracle",
+    "samples": 10000,
+    "no_correct_exit_count": 917,
+    "oracle_accuracy": 0.9083,
+    "full_depth_accuracy": 0.8677,
+    "accuracy_delta_percentage_points": 4.059999999999997,
+    "estimated_full_depth_flops": 126812800,
+    "estimated_average_oracle_flops": 92392786.8672,
+    "estimated_compute_savings_fraction": 0.2714238084231244,
+    "exits": {
+      "stage1_block9_output": {
+        "count": 2614,
+        "fraction": 0.2614,
+        "estimated_path_flops": 43696288
+      },
+      "stage2_block9_output": {
+        "count": 3065,
+        "fraction": 0.3065,
+        "estimated_path_flops": 85362144
+      },
+      "final": {
+        "count": 4321,
+        "fraction": 0.4321,
+        "estimated_path_flops": 126838880
+      }
+    }
+  }
+}
