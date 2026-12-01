@@ -135,8 +135,8 @@ class ResNet56(nn.Module):
                 "Only AVERAGE pooling is currently implemented."
             )
 
-        if exit_head_architecture not in ("linear", "mlp"):
-            raise ValueError("Exit head architecture must be 'linear' or 'mlp'.")
+        if exit_head_architecture not in ("linear", "mlp", "linear-mlp"):
+            raise ValueError("Unsupported exit head architecture.")
         if (
             isinstance(exit_head_hidden_multiplier, bool)
             or not isinstance(exit_head_hidden_multiplier, (int, float))
@@ -188,6 +188,8 @@ class ResNet56(nn.Module):
                 in_channels = out_channels
 
         self.final_head = ExitHead(64, num_classes)
+        if exit_head_architecture == "linear-mlp":
+            self.set_second_exit_mlp()
 
         for module in self.modules():
             if isinstance(module, nn.Conv2d):
@@ -199,6 +201,21 @@ class ResNet56(nn.Module):
             elif isinstance(module, nn.BatchNorm2d):
                 nn.init.ones_(module.weight)
                 nn.init.zeros_(module.bias)
+
+    def set_second_exit_mlp(self):
+        """Keep the stage-1 and final classifiers; give stage 2 one channel-width hidden layer."""
+        if tuple(self.exit_ids) != STAGE_EXIT_IDS or not isinstance(
+            self.exit_heads[STAGE_EXIT_IDS[0]].classifier, nn.Linear
+        ):
+            raise ValueError("The linear-mlp layout requires a linear first exit and two stage exits.")
+        head = self.exit_heads[STAGE_EXIT_IDS[1]]
+        if isinstance(head.classifier, nn.Linear):
+            layer = head.classifier
+            head.classifier = nn.Sequential(
+                nn.Linear(layer.in_features, layer.in_features), nn.ReLU(),
+                nn.Linear(layer.in_features, layer.out_features),
+            ).to(layer.weight)
+        self.exit_head_architecture = "linear-mlp"
 
     def forward(self, x, return_exits=False):
         final, exits, _ = self._forward(x, return_exits, return_features=False)
