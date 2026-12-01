@@ -45,7 +45,10 @@ def atomic_write(path, write, *, binary=False):
         temporary.unlink(missing_ok=True)
 
 
-def write_json(path, value):
+def write_json(path, value, *, readable=False):
+    if readable:
+        atomic_write(path, lambda stream: json.dump(value, stream, indent=2, allow_nan=False))
+        return
     atomic_write(path, lambda stream: stream.write(json_text(value) + "\n"))
 
 
@@ -71,17 +74,22 @@ def directory_lock(path):
 
 
 class RunRecords:
-    def __init__(self, path, metadata):
+    def __init__(self, path, metadata, *, named_conditions=False):
         self.path = path
+        self.named_conditions = named_conditions
         manifest = path / "manifest.json"
         if not manifest.exists():
-            write_json(manifest, metadata)
+            write_json(manifest, metadata, readable=named_conditions)
         else:
             existing = json.loads(manifest.read_text(encoding="utf-8"))
             if digest(existing["specification"]) != digest(metadata["specification"]):
                 raise ValueError(f"Output directory belongs to a different experiment: {path}")
 
     def record_paths(self, dataset, variant):
+        if self.named_conditions:
+            if Path(variant).name != variant or variant in {"", ".", "..", "manifest"}:
+                raise ValueError(f"Invalid condition filename: {variant!r}")
+            return self.path / f"{variant}.json", self.path / "predictions" / f"{variant}.npz"
         key = digest([dataset, variant])[:24]
         stem = f"{dataset}_{key}"
         return (self.path / "variants" / f"{stem}.json",
@@ -107,18 +115,21 @@ class RunRecords:
             "dataset": dataset,
             "variant": variant,
             "input_identity": input_identity,
-            "arrays": image_output.name,
+            "arrays": image_output.relative_to(metadata.parent).as_posix(),
             "arrays_bytes": image_output.stat().st_size,
             "arrays_sha256": file_digest(image_output),
             "rows": rows,
             "details": extra or {},
-        })
+        }, readable=self.named_conditions)
 
     def export_summary(self):
         rows = []
-        for path in sorted((self.path / "variants").glob("*.json")):
+        directory = self.path if self.named_conditions else self.path / "variants"
+        for path in sorted(directory.glob("*.json")):
+            if path.name == "manifest.json":
+                continue
             record = json.loads(path.read_text(encoding="utf-8"))
-            arrays = path.with_name(record["arrays"])
+            arrays = path.parent / record["arrays"]
             if arrays.is_file() and arrays.stat().st_size == record["arrays_bytes"]:
                 rows.extend(record["rows"])
         if not rows:

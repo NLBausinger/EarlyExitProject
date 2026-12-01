@@ -20,6 +20,16 @@ class StoppingPolicyTests(unittest.TestCase):
             select_exits(Policy("confidence", threshold=0.6), predictions, scores), [1, 3, 1]
         )
 
+    def test_two_head_hybrid_confidence_then_agreement(self):
+        predictions = np.array([[0, 1], [1, 1], [0, 1], [2, 2]])
+        scores = np.array([[0.75, 0.99], [0.4, 0.5], [0.74, 1.0], [0.9, 0.3]])
+        policy = Policy("hybrid", threshold=0.75)
+        selected, classes = apply_policy(policy, predictions, np.array([2, 0, 2, 1]), scores)
+        np.testing.assert_array_equal(selected, [0, 1, 2, 0])
+        np.testing.assert_array_equal(classes, [0, 1, 2, 2])
+        with self.assertRaisesRegex(ValueError, "exactly two"):
+            select_exits(policy, predictions[:, :1], scores[:, :1])
+
     def test_patience_counts_consecutive_exits_and_resets(self):
         predictions = np.array([[2, 2, 1, 1, 1], [0, 1, 2, 2, 1], [1, 1, 1, 1, 1]])
         final = np.array([0, 0, 0])

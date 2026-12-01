@@ -154,6 +154,69 @@ fixed pattern noise
 periodic noise
 ...
 
+### Compare stopping rules on the final checkpoints
+
+From the project root in the `early-exit` environment, this command scores the
+same saved heads with confidence, two-head agreement (patience), and a hybrid
+rule. It checks all eight confidence thresholds and the oracle against the
+saved reports. This small replay uses both datasets at epoch 20 on clean test
+images and severity-1 Gaussian noise.
+
+```bash
+python -m evaluations.compare_exit_strategies --epochs 20 --conditions clean gaussian_noise --severities 1 --verify-baseline
+```
+
+This command runs the three rules on clean validation, clean test, and all 19
+official CIFAR-C corruptions at all five severities. Its defaults use CIFAR-10
+and CIFAR-100 at head epochs 20, 40, 60, 80, and 100. Repeat it to resume.
+
+```bash
+python -m evaluations.compare_exit_strategies --verify-baseline
+```
+
+Use `--strategies confidence` for just the historical threshold sweep and its
+oracle. Use `--strategies all` to include E²CM and exact nearest neighbor.
+For example, this command runs every strategy on the CIFAR-10 clean
+validation split at epoch 20.
+
+```bash
+python -m evaluations.compare_exit_strategies --datasets cifar10 --epochs 20 --conditions validation --strategies all
+```
+
+| Rule | When an image exits |
+| --- | --- |
+| Confidence | Stop at the first head whose maximum class probability reaches the cutoff. |
+| Patience | Stop at head 2 if the early heads predict the same class. |
+| Hybrid | Stop at head 1 when its confidence reaches the cutoff. Otherwise stop at head 2 only if both predictions agree. |
+| E²CM | Use the predicted class and score from distances to training-set class means at each exit. |
+| Nearest neighbor | Stop when enough neighboring training examples share the head's predicted class. Exact search adds evaluation time. |
+
+Every rule falls back to the final head. Confidence and hybrid each use
+0.50, 0.60, 0.70, 0.75, 0.80, 0.90, 0.95 and 0.99. Agreement gives one
+operating point. E²CM and nearest neighbor take their grids from
+`config/config.txt` and fit their references on the saved training indices.
+Use the clean validation rows to choose a checkpoint and cutoff before
+interpreting performance on test corruptions.
+
+Open the head-training run under `checkpoints/<dataset>/`. Its `heads/` folder
+holds the epoch weights. The comparison for each snapshot goes in its sibling
+`metrics/epoch_<NNN>_exit_strategies/` folder. For example, the CIFAR-10 epoch-20
+summary is `checkpoints/cifar10/cifar-10-final-linear-mlp-heads/metrics/epoch_020_exit_strategies/summary.csv`.
+Each row gives the accuracy, three exit counts and estimated computation for
+one rule and condition. Use `compute_savings` to compare all methods with
+routing overhead included. Use `estimated_path_savings_fraction` to compare
+the three head-based methods with the historical FLOP convention. Both are
+estimates from simulated exits. The patience row also counts wrong agreements
+that the final head would have corrected.
+
+The manifest identifies the weights, policy settings, source files and cost
+conventions. Read `clean.json`, `validation.json`, or a corruption report such as
+`gaussian_noise_1.json` next to the summary. Matching files in `predictions/`
+contain aligned image IDs, labels, predictions and routing decisions.
+A confidence-only sweep uses the suffix `_confidence` and a five-strategy sweep
+uses `_all`. Changed evaluation settings receive their own directory. Repeat
+the same command to resume. Use `--output-dir` for an external results root.
+
 ### Per-epoch oracle validation
 
 Head training also writes `metrics/two_exits_validation_oracle_metrics.json`. Each epoch uses the same clean validation predictions as the confidence thresholds. The oracle uses the true label to choose the earliest correct classifier and charges the full path when all classifiers miss. Labels are used only for evaluation. Each row links to the head snapshot and records accuracy, estimated FLOPs, exit counts, and how many images every head missed. The plotting script produces `oracle_accuracy_vs_compute.png` and a matching PDF showing all oracle epochs and a final-epoch comparison with the confidence policies.
