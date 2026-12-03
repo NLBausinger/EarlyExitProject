@@ -65,7 +65,7 @@ def _softmax_decision_cost(classes):
     return 3 * classes + 3 * (classes - 1) + 1
 
 
-def compute_profile(model, strategy, *, reference_count=None, k=None, bank=None):
+def compute_profile(model, strategy, *, reference_count=None, k=None, bank=None, active_exit_ids=None):
     """Profile one policy for a 32x32 RGB sample, with final fallback last.
 
     Every predictor and decision before and at a selected intermediate exit
@@ -109,12 +109,16 @@ def compute_profile(model, strategy, *, reference_count=None, k=None, bank=None)
     total_baseline = backbone_costs[-1] + final_classifier_cost
     # Only registered heads incur policy overhead; the final path still traverses every block.
     final_backbone_cost, final_macs = backbone_costs[-1], convolution_macs[-1]
-    sites = [ALL_EXIT_IDS.index(name) for name in model.exit_ids]
+    # A masked routing policy only pays for classifiers that it actually consults.
+    active = tuple(model.exit_ids if active_exit_ids is None else active_exit_ids)
+    if not active or active != tuple(name for name in model.exit_ids if name in active):
+        raise ValueError("Active exits must be registered once each and in backbone order.")
+    sites = [ALL_EXIT_IDS.index(name) for name in active]
     backbone_costs = [backbone_costs[i] for i in sites]
     convolution_macs = [convolution_macs[i] for i in sites]
     feature_sizes = [feature_sizes[i] for i in sites]
     predictor_costs, decision_costs = [], []
-    for index, (exit_id, elements) in enumerate(zip(model.exit_ids, feature_sizes)):
+    for index, (exit_id, elements) in enumerate(zip(active, feature_sizes)):
         head = model.exit_heads[exit_id]
         classifier = head.classifier
         first_linear = classifier[0] if isinstance(classifier, nn.Sequential) else classifier
@@ -159,7 +163,7 @@ def compute_profile(model, strategy, *, reference_count=None, k=None, bank=None)
         )
 
     return ComputeProfile(
-        exit_ids=(*model.exit_ids, "final"),
+        exit_ids=(*active, "final"),
         costs=costs,
         backbone_costs=backbone_costs,
         predictor_costs=predictor_costs,
