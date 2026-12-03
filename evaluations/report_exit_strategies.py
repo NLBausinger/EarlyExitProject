@@ -234,11 +234,98 @@ def behavior(pdf, method, pair, frames, number):
     save(pdf, fig)
 
 
+def write_explanations(example):
+    """Explain the repeated panels using the four plotted rates from one saved test row."""
+    output = OUT.with_name("strategy_supplement_explanations.pdf")
+    fig = plt.figure(figsize=(8.5, 11))
+    width, height = fig.get_size_inches() * 72
+
+    def text(x, y, words, size=10, color=INK, weight="normal"):
+        fig.text(x / width, 1 - y / height, words, va="top", fontsize=size,
+                 color=color, weight=weight, linespacing=1.28)
+
+    def section(y, words):
+        text(36, y, words, 12, TEAL, "bold")
+
+    def row(y, name, explanation):
+        text(36, y, name, 10, weight="bold")
+        text(206, y, explanation)
+
+    text(36, 30, "Strategy supplement explanations", 22, weight="bold")
+    text(36, 62, "An early exit gives an answer before the last layer. Full depth runs the whole network.")
+    section(92, "Page 2   |   Compare all five strategies")
+    row(114, "Accuracy and compute", "Each marker is one setting on 5,000 clean validation images. Higher\n"
+        "means more correct answers. Farther right means more work saved.\n"
+        "The star is full depth. At similar savings, prefer the higher point.")
+
+    section(170, "Odd pages 3–59   |   Follow one setting through training and corruption")
+    row(193, "Top · Training epoch", "Each color marks a training epoch (20, 40, 60, 80 or 100). Higher\n"
+        "means greater accuracy. Farther right means more compute saved.\n"
+        "Each dot averages 19 corruptions at five severity levels.")
+    row(239, "Middle · Accuracy", "At epoch 100, read from clean images to the strongest corruption (5).\n"
+        "At each level, the gap between the strategy and full depth shows how\n"
+        "much accuracy changes when the model can stop early.")
+    row(285, "Bottom · Compute saved", "At the same severity, 20% saved means about one fifth less arithmetic\n"
+        "per image than full depth. Below zero means extra work. The dotted\n"
+        "oracle uses the true label to pick the earliest correct answer in hindsight.")
+
+    section(344, "Even pages 4–60   |   Compare corruptions and exit errors")
+    row(367, "Left bars · Accuracy change", "Each row is one corruption averaged over its five severities. A bar at\n"
+        "−3 percentage points means three fewer correct answers per 100 images.")
+    row(400, "Right bars · Compute saved", "Read across the same row to see the work saved on that corruption.\n"
+        "A long savings bar can come with a large accuracy loss.")
+    text(36, 444, "Four small graphs across the bottom", 11, weight="bold")
+    text(36, 462, "Read left to right within each graph for severity. The two lines compare CIFAR-10 and CIFAR-100.")
+    row(487, "1 · Early exits", "Out of all images, what percentage stopped at either early head?")
+    row(509, "2 · Wrong early answers", "Of just the images that stopped early, what percentage were wrong?")
+    row(531, "3 · Wrong early, final correct", "Out of all images, what percentage stopped with a wrong answer\n"
+        "that the final head would have corrected?")
+    row(565, "4 · Accuracy vs. full depth", "What is the net accuracy change? An early answer can also be right\n"
+        "when full depth is wrong. Those gains offset some of the losses.")
+
+    n = int(example.sample_count)
+    early = int(example.early_exit_count)
+    wrong = round(early * (1 - example.early_exit_accuracy))
+    losses, gains = int(example.final_only_correct_count), int(example.strategy_only_correct_count)
+    box = plt.Rectangle((28 / width, 1 - 700 / height), (width - 56) / width, 86 / height,
+                        transform=fig.transFigure, facecolor="#edf5f5", edgecolor="none")
+    fig.add_artist(box)
+    text(39, 624, "Read the four graphs together  ·  Page 10, clean CIFAR-10, confidence 0.75", 11, TEAL, "bold")
+    text(39, 646, f"Of {n:,} images, {early:,} exited early ({early/n:.2%}). Of those, {wrong:,} were wrong ({wrong/early:.2%}).\n"
+         f"Full depth would have corrected {losses:,} of the early mistakes ({losses/n:.2%} of all images). Early exits also\n"
+         f"got {gains:,} images right that full depth missed. That leaves {losses-gains:,} fewer correct answers, a {100*(losses-gains)/n:.2f}-point loss.")
+
+    text(36, 719, "Comparing compute estimates", 10, weight="bold")
+    text(36, 736, "Page 2 includes the work of deciding whether to exit for every strategy. Use it to compare strategies.\n"
+         "Confidence detail pages count the network layers used. Timing a GPU measures actual speed.", 9)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as tmp:
+        staged = Path(tmp) / output.name
+        fig.savefig(staged, metadata={"Title": "Strategy supplement explanations"})
+        plt.close(fig)
+        os.replace(staged, output)
+    print(f"Wrote the graph reading guide to {output}.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint-root", type=Path, default=Path("checkpoints"))
+    parser.add_argument("--explanations-only", action="store_true",
+                        help="Build just the one-page companion guide to the graphs.")
     args = parser.parse_args()
-    data = load_runs(args.checkpoint_root)
+    if args.explanations_only:
+        folder = args.checkpoint_root / "cifar10/cifar-10-final-linear-mlp-heads/metrics/epoch_100_exit_strategies_all"
+        data = pd.read_csv(folder / "summary.csv")
+    else:
+        data = load_runs(args.checkpoint_root)
+    rows = data[(data.dataset == "cifar10") & (data.epoch == 100) & (data.variant == "clean")
+                & (data.strategy == "confidence")]
+    example = rows[rows.strategy_hyperparameters.map(json.loads) == {"threshold": .75}]
+    if len(example) != 1:
+        raise ValueError("Expected one CIFAR-10 epoch-100 clean test row for the 0.75 worked example.")
+    write_explanations(example.iloc[0])
+    if args.explanations_only:
+        return
     sections = make_sections(data)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUT.parent) as tmp:
