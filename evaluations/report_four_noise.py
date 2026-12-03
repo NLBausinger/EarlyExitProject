@@ -166,12 +166,18 @@ def finish(pdf, fig, epochs, extra=(), *, show_epochs=True):
     plt.close(fig)
 
 
+def cutoff_label(value):
+    """Keep two decimals where exact, preserving finer CIFAR-100 class-mean cutoffs."""
+    label = f"{value:.2f}"
+    return label if float(label) == value else str(value)
+
+
 def setting_name(method, setting, subset):
     if method == "patience":
         return f"Patience {int(setting)}"
     if method == "nearest_neighbor":
-        return f"Agreement {setting:.2f}, k = {int(subset.neighbors.iloc[0])}"
-    return f"Threshold {setting:.2f}"
+        return f"Agreement {cutoff_label(setting)}, k = {int(subset.neighbors.iloc[0])}"
+    return f"Threshold {cutoff_label(setting)}"
 
 
 def severity_page(pdf, dataset, subset, setting, metric):
@@ -240,7 +246,7 @@ def trade_page(pdf, dataset, subset, level, *, fixed=None, compare_epoch=None):
     setting_handles = []
     if fixed is None:
         for value in settings:
-            label = f"P{int(value)}" if method == "patience" else f"{value:.2f}"
+            label = f"P{int(value)}" if method == "patience" else cutoff_label(value)
             setting_handles.append(handle(label, "#495a61", markers[value], ""))
     if compare_epoch is not None:
         arches = [a for a in arch_styles if a in set(data.arch)]
