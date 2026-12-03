@@ -171,6 +171,24 @@ and the five-strategy summaries. Model training and inference are already comple
 python -m evaluations.report_exit_strategies
 ```
 
+### Train all 82 linear exit heads
+
+From the repository root, this command trains 82 new linear classifiers on the
+saved CIFAR-10 backbone for 100 epochs. For CIFAR-100, use its final backbone
+and a separate run directory.
+
+```bash
+python -m models.train_82_exit_heads --model checkpoints/cifar10/cifar-10-final-backbone/backbone.pt --run-dir checkpoints/cifar10/cifar-10-final-82-linear-heads --epochs 100 --workers 8 --device cuda
+```
+
+The trainer caches pooled features from the original clean training and validation
+splits in RAM once. It keeps the backbone, batch normalization and full-depth
+classifier frozen. Each new run has one shared `backbone.pt`, a `heads/epoch_NNN.pt`
+snapshot containing all 82 heads from that epoch, and `metrics/training_history.json`.
+The history records loss and accuracy for each head in the listed exit order.
+Load any snapshot with `utils.eval_model.load_model`. The two-exit CIFAR-C report
+runner expects the original two-head layout.
+
 ### Compare stopping rules on the final checkpoints
 
 From the project root in the `early-exit` environment, this command scores the
