@@ -189,6 +189,9 @@ The history records loss and accuracy for each head in the listed exit order.
 Load any snapshot with `utils.eval_model.load_model`. The two-exit CIFAR-C report
 runner expects the original two-head layout.
 
+For a trained 82-head snapshot, use the [82-exit evaluation and report commands](results/82_exit_strategies/README.md).
+They score all five routing strategies at epochs 20, 40, 60, 80 and 100, save raw measurements alongside the checkpoint, and plot accuracy versus estimated compute savings for patience 2 through 6. The comparison includes the original mixed heads and a control that enables only the two stage-end heads from the dense run.
+
 ### Compare stopping rules on the final checkpoints
 
 From the project root in the `early-exit` environment, this command scores the
