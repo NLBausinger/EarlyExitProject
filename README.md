@@ -154,6 +154,20 @@ fixed pattern noise
 periodic noise
 ...
 
+### CIFAR-C threshold and strategy supplement
+
+Open [the strategy supplement](results/cifar_c/strategy_supplement.pdf) for the five routing rules,
+the clean-validation comparison, and the epoch, severity, corruption, and early-error
+graphs at every measured setting. The first page lists the page range for each strategy.
+
+Run this command from the project root in the evaluation environment to rebuild the PDF
+from the saved five-epoch metrics for both datasets. It reads the confidence baselines
+and the five-strategy summaries. Model training and inference are already complete.
+
+```bash
+python -m evaluations.report_exit_strategies
+```
+
 ### Compare stopping rules on the final checkpoints
 
 From the project root in the `early-exit` environment, this command scores the
