@@ -21,7 +21,7 @@ Each severity-0 point uses official clean **test** images. That single condition
 
 The primary checkpoint has one trained linear classifier after the stem and three in each of 27 blocks, followed by the original final classifier. The backbone and final classifier were frozen during exit-head training. The original mixed model has a linear head at the end of stage 1 and an MLP at the end of stage 2. The separate patience-2 control enables those same sites (dense heads 28 and 55) using the dense snapshot's linear weights. [Model](../../models/resnet56.py) · [Dense trainer](../../models/train_82_exit_heads.py)
 
-**Coverage.** All 21 requested conditions are present at epochs 20, 40, 60, 80 and 100 for both datasets, both trained architectures, and the two-site patience control. The dense CIFAR-10 and both mixed runs also have all 95 corruption/severity combinations plus clean test and validation at the sampled epochs. Dense CIFAR-100 has that broader coverage at epoch 20; epochs 40–100 contain the four target noises, clean test and validation. [Coverage by run, epoch and operating point](data/completeness_report.csv)
+The local evaluation records cover all 95 corruption/severity combinations plus clean test and clean validation at epochs 20, 40, 60, 80 and 100 for both datasets, both trained architectures, and the two-site patience control. The dense CIFAR-100 raw records tracked in Git cover clean test and the four presentation noises. Reproducing the full coverage inventory from a fresh checkout requires the additional local records. [Coverage by run, epoch and operating point](data/completeness_report.csv)
 
 ## Reading the strategy settings
 
